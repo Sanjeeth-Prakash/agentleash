@@ -141,12 +141,12 @@ impl AuditLog {
             }
         })?;
         #[cfg(unix)]
-        file.try_lock().map_err(|_| {
-            anyhow::anyhow!(
+        if let Err(std::fs::TryLockError::WouldBlock) = file.try_lock() {
+            anyhow::bail!(
                 "audit log {} is already in use by another agentleash; give each one its own --audit file",
                 path.display()
-            )
-        })?;
+            );
+        }
         Ok(AuditLog {
             inner: Arc::new(Mutex::new(Inner { file, last_hash })),
         })

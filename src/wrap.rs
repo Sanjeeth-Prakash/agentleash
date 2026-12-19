@@ -115,11 +115,9 @@ fn safe_file_part(s: &str) -> String {
 
 fn is_ours(entry: &Value) -> bool {
     let cmd = entry.get("command").and_then(|c| c.as_str()).unwrap_or("");
-    let stem = std::path::Path::new(cmd)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_lowercase();
+    // Either kind of slash, whatever system this runs on: the config may name a Windows path.
+    let file = cmd.rsplit(['/', '\\']).next().unwrap_or("");
+    let stem = file.strip_suffix(".exe").or_else(|| file.strip_suffix(".EXE")).unwrap_or(file).to_lowercase();
     stem == "agentleash"
         && entry
             .get("args")

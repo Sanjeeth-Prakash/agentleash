@@ -438,7 +438,9 @@ where
             r
         }
         _ = &mut s2c => {
-            // The server exited before the client was done.
+            // The server exited before the client was done. Requests the client already sent but
+            // we have not read yet still need an answer, so give the reader a moment to take them in.
+            let _ = tokio::time::timeout(Duration::from_millis(300), &mut c2s).await;
             let n = fail_pending(&ctx, "tool server exited unexpectedly");
             if n == 0 { Ok(()) } else { Err(anyhow!("tool server exited with {n} call(s) pending")) }
         }
