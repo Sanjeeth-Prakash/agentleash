@@ -338,8 +338,8 @@ details p { padding: 0 24px 22px; color: var(--grey); }
 /* 3D mark: logo images and the spinning background render */
 .logo__img { width: 30px; height: 30px; object-fit: contain; }
 .footer .logo__img { width: 44px; height: 44px; }
-#mark3d { position: absolute; top: 120px; right: max(1vw, calc(50% - 800px)); width: min(40vw, 560px); aspect-ratio: 1; pointer-events: none; z-index: 1; opacity: 0.6; filter: blur(3.5px) saturate(0.85); }
-@media (max-width: 900px) { #mark3d { right: 50%; transform: translateX(50%); top: 90px; width: min(110vw, 620px); opacity: 0.3; filter: blur(4px); } }
+#mark3d { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -48%); width: min(78vw, 760px); aspect-ratio: 1; pointer-events: none; z-index: 0; opacity: 0.5; filter: blur(5px) saturate(0.85); }
+@media (max-width: 900px) { #mark3d { width: min(120vw, 640px); opacity: 0.4; filter: blur(4px); } }
 
 .sb__ask { animation: ask-pulse 1.6s var(--ease) infinite; }
 @keyframes ask-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.0); } 50% { box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.12); } }
@@ -355,4 +355,4 @@ details p { padding: 0 24px 22px; color: var(--grey); }
 .nav__links a { white-space: nowrap; }
 .nav__bar .btn { white-space: nowrap; flex: none; }
 @media (max-width: 640px) { .nav__links { display: none; } .nav__bar { max-width: 360px; } }
-@media (max-width: 900px) { #mark3d { opacity: 0.36; } }
+
