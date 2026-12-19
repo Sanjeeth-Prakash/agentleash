@@ -20,7 +20,7 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 echo "Downloading $asset ($version) ..."
 curl -fsSL "$base/$asset" -o "$tmp/$asset"
 curl -fsSL "$base/SHA256SUMS.txt" -o "$tmp/SHA256SUMS.txt"
-want="$(grep " $asset\$" "$tmp/SHA256SUMS.txt" | awk '{print $1}')"
+want="$(grep -E "[ *]$asset\$" "$tmp/SHA256SUMS.txt" | awk '{print $1}')"
 [ -n "$want" ] || { echo "No checksum listed for $asset" >&2; exit 1; }
 if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$tmp/$asset" | awk '{print $1}')"; else got="$(shasum -a 256 "$tmp/$asset" | awk '{print $1}')"; fi
 [ "$want" = "$got" ] || { echo "Checksum mismatch (expected $want, got $got). Nothing was installed." >&2; exit 1; }

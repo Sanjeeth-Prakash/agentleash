@@ -184,3 +184,29 @@ async fn cancelled_call_leaves_the_queue_and_never_runs() {
     s.gateway.await.unwrap().unwrap();
     assert!(!s.calls_log.exists(), "cancelled call reached the server");
 }
+
+#[tokio::test]
+async fn reusing_an_id_while_a_call_is_held_is_refused_and_does_not_cancel_the_first() {
+    let mut s = setup(60_000).await;
+    s.client.send(send_email(5)).await;
+    let id = wait_pending(s.addr).await;
+    s.client.send(send_email(5)).await;
+    let r = s.client.recv().await;
+    assert_eq!(r["id"], 5);
+    assert_eq!(r["result"]["isError"], true);
+    // the first call is still waiting and can be approved
+    http_request(
+        s.addr,
+        "POST",
+        &format!("/api/decide/{id}"),
+        Some(r#"{"approve":true}"#),
+        &[(CSRF_HEADER, "1")],
+    )
+    .await
+    .unwrap();
+    let r = s.client.recv().await;
+    assert_eq!(r["id"], 5);
+    assert_eq!(r["result"]["content"][0]["text"], "sent to a@acme.com");
+    drop(s.client);
+    s.gateway.await.unwrap().unwrap();
+}

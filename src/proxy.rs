@@ -346,10 +346,20 @@ where
                                     continue;
                                 };
                                 let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
-                                ctx.held
-                                    .lock()
-                                    .unwrap()
-                                    .insert(call.id.to_string(), cancel_tx);
+                                {
+                                    let mut held = ctx.held.lock().unwrap();
+                                    // Two live requests with one id could not be told apart (one could
+                                    // cancel or answer the other), so the second is refused.
+                                    if held.contains_key(&call.id.to_string()) {
+                                        drop(held);
+                                        let _ = ctx.tx.send(mcp::blocked_response(
+                                            &call.id,
+                                            "a call with this id is already waiting for approval",
+                                        ));
+                                        continue;
+                                    }
+                                    held.insert(call.id.to_string(), cancel_tx);
+                                }
                                 waiting.spawn(await_approval(
                                     ctx.clone(),
                                     queue,
@@ -599,8 +609,12 @@ pub fn resolve_with_extensions(program: &str, path_var: &str) -> Option<std::pat
     use std::path::{Path, PathBuf};
     const EXTS: [&str; 4] = ["exe", "com", "cmd", "bat"];
     let p = Path::new(program);
-    if p.extension().is_some() {
-        return None; // already has an extension: leave it alone
+    let has_known_ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| EXTS.contains(&e.to_lowercase().as_str()));
+    if has_known_ext {
+        return None; // already names an .exe/.cmd/...: leave it alone
     }
     let try_dir = |dir: &Path| -> Option<PathBuf> {
         EXTS.iter().find_map(|e| {
@@ -616,5 +630,9 @@ pub fn resolve_with_extensions(program: &str, path_var: &str) -> Option<std::pat
             cand.is_file().then_some(cand)
         });
     }
-    std::env::split_paths(path_var).find_map(|d| try_dir(&d))
+    // Only absolute PATH entries: a relative or empty entry would mean "the current directory",
+    // where a planted file could be picked up.
+    std::env::split_paths(path_var)
+        .filter(|d| d.is_absolute())
+        .find_map(|d| try_dir(&d))
 }

@@ -21,6 +21,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Tag must match the version in Cargo.toml
+        shell: bash
+        run: |
+          v="$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')"
+          tag="${GITHUB_REF_NAME#v}"
+          base="${tag%%-*}"
+          if [ "$base" != "$v" ]; then echo "::error::tag $GITHUB_REF_NAME does not match Cargo.toml version $v"; exit 1; fi
       - name: Test
         run: cargo test --locked
       - name: Build
@@ -51,4 +58,9 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "agentleash $GITHUB_REF_NAME" --generate-notes
+        run: |
+          # Create it as a draft, upload everything, then publish, so nobody sees a half-uploaded release.
+          # A tag with a dash (v0.2.0-rc1) is a prerelease and never becomes the "latest" one.
+          pre=""; case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft $pre --title "agentleash $GITHUB_REF_NAME" --generate-notes
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false

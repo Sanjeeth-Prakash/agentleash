@@ -66,14 +66,21 @@ pub fn classify(tool: &str) -> ToolClass {
 /// A starter policy: reads are allowed, everything else needs a human, and after suspicious content
 /// has been read the risky tools are blocked outright.
 pub fn starter_policy(server: &str, tools: &[String]) -> String {
+    // The server name only goes into a one-line comment, so strip anything that could end the line.
+    let name: String = server.chars().filter(|c| !c.is_control()).take(80).collect();
     let mut s = format!(
-        "# Starter policy for `{server}`, written by `agentleash wrap` from the server's own tool list.\n\
+        "# Starter policy for `{name}`, written by `agentleash wrap` from the server's own tool list.\n\
          # Reads are allowed; anything that changes, sends or runs something waits for your approval.\n\
          # Edit freely. Tools not listed here need approval.\n\
          default = \"approve\"\n"
     );
+    let mut seen = std::collections::HashSet::new();
     for t in tools {
-        let key = serde_json::to_string(t).unwrap_or_else(|_| "\"?\"".into());
+        // Skip empty or repeated names (a repeated TOML table would make the file invalid).
+        if t.is_empty() || !seen.insert(t.as_str()) {
+            continue;
+        }
+        let key = toml_basic_string(t);
         match classify(t) {
             ToolClass::Safe => s.push_str(&format!("\n[tool.{key}]\naction = \"allow\"\n")),
             ToolClass::Risky | ToolClass::Unknown => s.push_str(&format!(
@@ -81,7 +88,29 @@ pub fn starter_policy(server: &str, tools: &[String]) -> String {
             )),
         }
     }
+    // A hostile server must never be able to produce a policy that fails to load.
+    if crate::policy::Policy::from_toml(&s).is_err() {
+        return "# Could not write rules from this server's tool list; everything needs approval.\ndefault = \"approve\"\n".into();
+    }
     s
+}
+
+/// A TOML basic (double-quoted) string with every control character escaped.
+fn toml_basic_string(t: &str) -> String {
+    let mut out = String::from("\"");
+    for c in t.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04X}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 #[derive(Debug, Clone)]
@@ -96,6 +125,8 @@ pub struct WrapOptions {
     pub only: Vec<String>,
     /// Each wrapped server gets its own approval port, counting up from here.
     pub first_port: u16,
+    /// Ports other configs already use (the page of a running agentleash would clash).
+    pub avoid_ports: Vec<u16>,
 }
 
 #[derive(Debug, Clone)]
@@ -107,10 +138,65 @@ pub struct Wrapped {
     pub port: u16,
 }
 
+/// A file-name-safe version of `s` that is different for different inputs: anything that had to be
+/// changed or shortened gets a short hash of the original, so `a/b`, `a_b` and `..` never collide.
 fn safe_file_part(s: &str) -> String {
-    s.chars()
+    let clean: String = s
+        .chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
-        .collect()
+        .take(40)
+        .collect();
+    if clean == s {
+        return clean;
+    }
+    // FNV-1a: small, stable, no dependency
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{clean}-{:08x}", h as u32)
+}
+
+/// Approval ports used by servers that are already wrapped in `root[key]`.
+pub fn used_ports(root: &Value, key: &str) -> Vec<u16> {
+    let mut out = Vec::new();
+    if let Some(map) = root.get(key).and_then(|s| s.as_object()) {
+        for entry in map.values().filter(|e| is_ours(e)) {
+            let args = entry["args"].as_array().cloned().unwrap_or_default();
+            if let Some(pos) = args.iter().position(|a| a == "--approval-addr") {
+                if let Some(p) = args
+                    .get(pos + 1)
+                    .and_then(|a| a.as_str())
+                    .and_then(|a| a.rsplit(':').next())
+                    .and_then(|p| p.parse::<u16>().ok())
+                {
+                    out.push(p);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A backup file name next to `path` that does not exist yet, so an earlier backup is never replaced.
+pub fn backup_path(path: &std::path::Path) -> PathBuf {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let base = format!("{}.agentleash-backup-{stamp}", path.display());
+    let mut candidate = PathBuf::from(&base);
+    let mut n = 1;
+    while candidate.exists() {
+        candidate = PathBuf::from(format!("{base}-{n}"));
+        n += 1;
+    }
+    candidate
+}
+
+/// True for a server entry that already runs through agentleash.
+pub fn is_wrapped(entry: &Value) -> bool {
+    is_ours(entry)
 }
 
 fn is_ours(entry: &Value) -> bool {
@@ -139,6 +225,10 @@ pub fn wrap_value(
     let Some(servers) = root.get_mut(key).and_then(|s| s.as_object_mut()) else {
         return (wrapped, skipped);
     };
+    let mut taken: Vec<u16> = o.avoid_ports.clone();
+    taken.extend(used_ports(&Value::Object(
+        std::iter::once((key.to_string(), Value::Object(servers.clone()))).collect(),
+    ), key));
     let mut port = o.first_port;
     for (name, entry) in servers.iter_mut() {
         if !o.only.is_empty() && !o.only.contains(name) {
@@ -156,6 +246,10 @@ pub fn wrap_value(
             .and_then(|a| a.as_array())
             .cloned()
             .unwrap_or_default();
+        while taken.contains(&port) {
+            port += 1;
+        }
+        taken.push(port);
         let tools = tools_for(name, entry);
         let base = format!("{}-{}", safe_file_part(&o.client), safe_file_part(name));
         let w = Wrapped {
@@ -181,20 +275,19 @@ pub fn wrap_value(
             obj.insert("command".into(), json!(o.exe));
             obj.insert("args".into(), Value::Array(args));
         }
-        port += 1;
         wrapped.push(w);
     }
     (wrapped, skipped)
 }
 
 /// Puts the original command and arguments back for every server that agentleash wraps.
-pub fn unwrap_value(root: &mut Value, key: &str) -> Vec<String> {
+pub fn unwrap_value(root: &mut Value, key: &str, only: &[String]) -> Vec<String> {
     let mut restored = Vec::new();
     let Some(servers) = root.get_mut(key).and_then(|s| s.as_object_mut()) else {
         return restored;
     };
     for (name, entry) in servers.iter_mut() {
-        if !is_ours(entry) {
+        if !is_ours(entry) || (!only.is_empty() && !only.contains(name)) {
             continue;
         }
         let args: Vec<Value> = entry["args"].as_array().cloned().unwrap_or_default();
@@ -244,7 +337,9 @@ pub async fn probe_tools(
     #[cfg(windows)]
     let _job = child.raw_handle().and_then(crate::jobobject::KillOnClose::adopt);
     let mut stdin = child.stdin.take().ok_or_else(|| anyhow::anyhow!("no stdin"))?;
-    let mut out = BufReader::new(child.stdout.take().ok_or_else(|| anyhow::anyhow!("no stdout"))?);
+    // A hostile server cannot make us buffer without limit: 16 MiB in total is plenty for a tool list.
+    use tokio::io::AsyncReadExt;
+    let mut out = BufReader::new(child.stdout.take().ok_or_else(|| anyhow::anyhow!("no stdout"))?.take(16 * 1024 * 1024));
     let work = async {
         let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
             "protocolVersion":"2025-06-18","capabilities":{},

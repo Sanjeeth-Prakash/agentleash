@@ -128,17 +128,67 @@ fn confirm(question: &str) -> bool {
     std::io::stdin().read_line(&mut line).is_ok() && matches!(line.trim().to_lowercase().as_str(), "y" | "yes")
 }
 
+/// Reads the tool list of every local server under `root[key]` that will be wrapped.
+async fn probe_section(
+    root: &serde_json::Value,
+    key: &str,
+    servers: &[String],
+) -> std::collections::HashMap<String, Vec<String>> {
+    use std::io::Write;
+    let mut tool_lists = std::collections::HashMap::new();
+    let Some(map) = root.get(key).and_then(|s| s.as_object()) else {
+        return tool_lists;
+    };
+    for (name, entry) in map {
+        if (!servers.is_empty() && !servers.contains(name)) || agentleash::wrap::is_wrapped(entry) {
+            continue;
+        }
+        let Some(cmd) = entry.get("command").and_then(|c| c.as_str()) else { continue };
+        let mut full = vec![cmd.to_string()];
+        full.extend(
+            entry
+                .get("args")
+                .and_then(|a| a.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|a| a.as_str().map(str::to_string)),
+        );
+        let env: Vec<(String, String)> = entry
+            .get("env")
+            .and_then(|e| e.as_object())
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| match v {
+                serde_json::Value::String(s) => Some((k.clone(), s.clone())),
+                serde_json::Value::Number(n) => Some((k.clone(), n.to_string())),
+                serde_json::Value::Bool(b) => Some((k.clone(), b.to_string())),
+                _ => None,
+            })
+            .collect();
+        print!("  reading tools from `{name}` ... ");
+        let _ = std::io::stdout().flush();
+        match agentleash::wrap::probe_tools(&full, &env, Duration::from_secs(60)).await {
+            Ok(tools) => {
+                println!("{} tools", tools.len());
+                tool_lists.insert(name.clone(), tools);
+            }
+            Err(e) => println!("could not ({e}); every tool will need approval"),
+        }
+    }
+    tool_lists
+}
+
 /// Shared by `wrap` and `unwrap`: find configs, show the plan, ask, back up, write.
 async fn wrap_cmd(
     clients: Vec<String>,
     servers: Vec<String>,
     config: Option<PathBuf>,
     key: String,
-    no_probe: bool,
+    mut no_probe: bool,
     yes: bool,
     wrapping: bool,
 ) -> anyhow::Result<()> {
-    use agentleash::wrap::{known_clients, unwrap_value, wrap_value, ClientConfig, WrapOptions};
+    use agentleash::wrap::{known_clients, unwrap_value, wrap_value, ClientConfig, WrapOptions, Wrapped};
     let targets: Vec<ClientConfig> = match config {
         Some(path) => {
             let key: &'static str = Box::leak(key.into_boxed_str());
@@ -158,7 +208,27 @@ async fn wrap_cmd(
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from);
         home.unwrap_or_else(|| PathBuf::from(".")).join(".agentleash")
     };
-    let mut port = 7878u16;
+    // Ports already taken by wrapped servers in any known client config, so none is handed out twice.
+    let mut avoid: Vec<u16> = Vec::new();
+    for c in known_clients() {
+        if let Ok(text) = std::fs::read_to_string(&c.path) {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')) {
+                avoid.extend(agentleash::wrap::used_ports(&v, c.key));
+                if let Some(projects) = v.get("projects").and_then(|p| p.as_object()) {
+                    for pv in projects.values() {
+                        avoid.extend(agentleash::wrap::used_ports(pv, "mcpServers"));
+                    }
+                }
+            }
+        }
+    }
+    if wrapping && !no_probe && !yes {
+        println!("To write rules from each server's real tool list, agentleash starts each local server briefly.");
+        if !confirm("Start them now?") {
+            no_probe = true;
+            println!("Skipping that: every tool will need approval until you edit the policy.");
+        }
+    }
     for t in targets {
         println!("\n{} ({})", t.name, t.path.display());
         let text = std::fs::read_to_string(&t.path).with_context(|| format!("cannot read {}", t.path.display()))?;
@@ -170,45 +240,45 @@ async fn wrap_cmd(
             }
         };
         let original = root.clone();
-        let (changed_names, policies): (Vec<String>, Vec<agentleash::wrap::Wrapped>) = if wrapping {
-            // Ask each server for its tool list first (needs the async runtime).
-            let mut tool_lists = std::collections::HashMap::new();
-            if !no_probe {
-                if let Some(map) = root.get(t.key).and_then(|s| s.as_object()) {
-                    for (name, entry) in map {
-                        if !servers.is_empty() && !servers.contains(name) {
-                            continue;
+        let mut changed_names: Vec<String> = Vec::new();
+        let mut policies: Vec<Wrapped> = Vec::new();
+        // The top-level server list, plus (for Claude Code) the per-project lists.
+        let mut sections: Vec<(String, Option<String>)> = vec![(t.name.to_string(), None)];
+        if t.name == "claude-code" {
+            if let Some(projects) = root.get("projects").and_then(|p| p.as_object()) {
+                for (pname, pv) in projects {
+                    if pv.get("mcpServers").and_then(|m| m.as_object()).is_some_and(|m| !m.is_empty()) {
+                        let mut h: u32 = 2166136261;
+                        for b in pname.bytes() {
+                            h = (h ^ u32::from(b)).wrapping_mul(16777619);
                         }
-                        let Some(cmd) = entry.get("command").and_then(|c| c.as_str()) else { continue };
-                        if cmd.to_lowercase().contains("agentleash") {
-                            continue;
-                        }
-                        let mut full = vec![cmd.to_string()];
-                        full.extend(entry.get("args").and_then(|a| a.as_array()).into_iter().flatten().filter_map(|a| a.as_str().map(str::to_string)));
-                        let env: Vec<(String, String)> = entry.get("env").and_then(|e| e.as_object()).into_iter().flatten().filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string()))).collect();
-                        print!("  reading tools from `{name}` ... ");
-                        use std::io::Write;
-                        let _ = std::io::stdout().flush();
-                        match agentleash::wrap::probe_tools(&full, &env, Duration::from_secs(60)).await {
-                            Ok(tools) => {
-                                println!("{} tools", tools.len());
-                                tool_lists.insert(name.clone(), tools);
-                            }
-                            Err(e) => println!("could not ({e}); every tool will need approval"),
-                        }
+                        sections.push((format!("{}-p{h:08x}", t.name), Some(pname.clone())));
                     }
                 }
             }
-            let opts = WrapOptions { exe: exe.clone(), data_dir: data_dir.clone(), client: t.name.into(), only: servers.clone(), first_port: port };
-            let (wrapped, skipped) = wrap_value(&mut root, t.key, &opts, &mut |n, _| tool_lists.get(n).cloned().unwrap_or_default());
-            for s in skipped {
-                println!("  left alone: `{s}` (remote or not a local command)");
+        }
+        for (label, project) in sections {
+            let (sec_root, sec_key): (&mut serde_json::Value, &str) = match &project {
+                None => (&mut root, t.key),
+                Some(p) => match root.get_mut("projects").and_then(|x| x.get_mut(p.as_str())) {
+                    Some(v) => (v, "mcpServers"),
+                    None => continue,
+                },
+            };
+            if wrapping {
+                let tool_lists = if no_probe { Default::default() } else { probe_section(sec_root, sec_key, &servers).await };
+                let opts = WrapOptions { exe: exe.clone(), data_dir: data_dir.clone(), client: label, only: servers.clone(), first_port: 7878, avoid_ports: avoid.clone() };
+                let (wrapped, skipped) = wrap_value(sec_root, sec_key, &opts, &mut |n, _| tool_lists.get(n).cloned().unwrap_or_default());
+                for s in skipped {
+                    println!("  left alone: `{s}` (remote or not a local command)");
+                }
+                avoid.extend(wrapped.iter().map(|w| w.port));
+                changed_names.extend(wrapped.iter().map(|w| w.name.clone()));
+                policies.extend(wrapped);
+            } else {
+                changed_names.extend(unwrap_value(sec_root, sec_key, &servers));
             }
-            port += wrapped.len() as u16;
-            (wrapped.iter().map(|w| w.name.clone()).collect(), wrapped)
-        } else {
-            (unwrap_value(&mut root, t.key), vec![])
-        };
+        }
         if changed_names.is_empty() {
             println!("  nothing to {}", if wrapping { "wrap" } else { "unwrap" });
             continue;
@@ -223,9 +293,20 @@ async fn wrap_cmd(
             println!("  not changed");
             continue;
         }
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
-        let backup = PathBuf::from(format!("{}.agentleash-backup-{stamp}", t.path.display()));
-        std::fs::copy(&t.path, &backup)?;
+        // Work on the real file even if the config is a symlink, and keep its permissions
+        // (a private config must not become world-readable).
+        let target = std::fs::canonicalize(&t.path)
+            .map(|p| {
+                // Windows returns `\\?\C:\...`; show and use the ordinary form.
+                let s = p.to_string_lossy().into_owned();
+                match s.strip_prefix(r"\\?\") {
+                    Some(rest) if !rest.starts_with("UNC") => PathBuf::from(rest),
+                    _ => p,
+                }
+            })
+            .unwrap_or_else(|_| t.path.clone());
+        let backup = agentleash::wrap::backup_path(&target);
+        std::fs::copy(&target, &backup)?;
         if wrapping {
             std::fs::create_dir_all(&data_dir)?;
             for w in &policies {
@@ -234,9 +315,16 @@ async fn wrap_cmd(
                 }
             }
         }
-        let tmp = PathBuf::from(format!("{}.agentleash-tmp", t.path.display()));
+        let tmp = PathBuf::from(format!("{}.agentleash-tmp", target.display()));
         std::fs::write(&tmp, serde_json::to_string_pretty(&root)? + "\n")?;
-        std::fs::rename(&tmp, &t.path)?;
+        if let Ok(meta) = std::fs::metadata(&target) {
+            let _ = std::fs::set_permissions(&tmp, meta.permissions());
+        }
+        if let Err(e) = std::fs::rename(&tmp, &target) {
+            let _ = std::fs::remove_file(&tmp);
+            println!("  could not replace the file ({e}). Is it read-only? Nothing was changed; the backup is at {}", backup.display());
+            continue;
+        }
         println!("  done. Backup: {}", backup.display());
         for w in &policies {
             println!("  `{}`: approvals at http://127.0.0.1:{}/  policy: {}", w.name, w.port, w.policy_path.display());

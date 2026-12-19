@@ -2,7 +2,7 @@ mod common;
 
 use agentleash::policy::{Action, Decision, Policy, SessionState};
 use agentleash::wrap::{
-    classify, probe_tools, starter_policy, unwrap_value, wrap_value, ToolClass, WrapOptions,
+    backup_path, classify, probe_tools, starter_policy, unwrap_value, wrap_value, ToolClass, WrapOptions,
 };
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -14,6 +14,7 @@ fn opts() -> WrapOptions {
         client: "cursor".into(),
         only: vec![],
         first_port: 7878,
+        avoid_ports: vec![],
     }
 }
 
@@ -85,7 +86,7 @@ fn wrap_rewrites_stdio_servers_and_unwrap_restores_exactly() {
     assert!(w2.is_empty());
     assert_eq!(v, again);
 
-    let restored = unwrap_value(&mut v, "mcpServers");
+    let restored = unwrap_value(&mut v, "mcpServers", &[]);
     assert_eq!(restored.len(), 2);
     assert_eq!(v, original);
 }
@@ -112,7 +113,7 @@ fn vscode_style_key_works() {
     let (w, _) = wrap_value(&mut v, "servers", &opts(), &mut |_, _| vec![]);
     assert_eq!(w.len(), 1);
     assert_eq!(v["servers"]["a"]["type"], "stdio");
-    unwrap_value(&mut v, "servers");
+    unwrap_value(&mut v, "servers", &[]);
     assert_eq!(v["servers"]["a"]["command"], "node");
 }
 
@@ -125,4 +126,79 @@ async fn probe_lists_tools_from_a_real_server() {
     assert!(probe_tools(&["definitely-not-a-program-xyz".into()], &[], std::time::Duration::from_secs(5))
         .await
         .is_err());
+}
+
+#[test]
+fn different_server_names_never_share_policy_or_audit_files() {
+    let mut v = json!({"mcpServers": {
+        "a/b": {"command": "node"}, "a_b": {"command": "node"}, "..": {"command": "node"},
+        "日本": {"command": "node"}, "語": {"command": "node"},
+        "x".repeat(300): {"command": "node"}
+    }});
+    let (w, _) = wrap_value(&mut v, "mcpServers", &opts(), &mut |_, _| vec![]);
+    assert_eq!(w.len(), 6);
+    let mut seen = std::collections::HashSet::new();
+    for x in &w {
+        assert!(seen.insert(x.policy_path.clone()), "policy path reused: {:?}", x.policy_path);
+        assert!(seen.insert(x.audit_path.clone()), "audit path reused");
+        let name = x.policy_path.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.len() < 100, "file name too long: {name}");
+        assert!(!name.contains(".."), "{name}");
+    }
+}
+
+#[test]
+fn ports_skip_ones_already_in_use() {
+    let mut v = sample();
+    let (first, _) = wrap_value(&mut v, "mcpServers", &opts(), &mut |_, _| vec![]);
+    assert_eq!(first.len(), 2);
+    // a new server is added later and wrap runs again: it must not reuse 7878 or 7879
+    v["mcpServers"]["new"] = json!({"command": "node", "args": ["n.js"]});
+    let (second, _) = wrap_value(&mut v, "mcpServers", &opts(), &mut |_, _| vec![]);
+    assert_eq!(second.len(), 1);
+    assert!(![first[0].port, first[1].port].contains(&second[0].port));
+    // and ports other configs use can be avoided too
+    let mut v2 = json!({"mcpServers": {"s": {"command": "node"}}});
+    let mut o = opts();
+    o.avoid_ports = vec![7878, 7879];
+    let (w, _) = wrap_value(&mut v2, "mcpServers", &o, &mut |_, _| vec![]);
+    assert_eq!(w[0].port, 7880);
+}
+
+#[test]
+fn backup_path_never_overwrites_an_existing_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = dir.path().join("c.json");
+    std::fs::write(&cfg, "{}").unwrap();
+    let a = backup_path(&cfg);
+    std::fs::write(&a, "first").unwrap();
+    let b = backup_path(&cfg);
+    assert_ne!(a, b);
+    std::fs::write(&b, "second").unwrap();
+    assert_ne!(backup_path(&cfg), b);
+    assert_eq!(std::fs::read_to_string(&a).unwrap(), "first");
+}
+
+#[test]
+fn unwrap_can_be_limited_to_named_servers() {
+    let mut v = sample();
+    wrap_value(&mut v, "mcpServers", &opts(), &mut |_, _| vec![]);
+    let restored = unwrap_value(&mut v, "mcpServers", &["mail".to_string()]);
+    assert_eq!(restored, vec!["mail".to_string()]);
+    assert_eq!(v["mcpServers"]["mail"]["command"], "node");
+    assert_eq!(v["mcpServers"]["fs"]["command"], "C:\\bin\\agentleash.exe");
+}
+
+#[test]
+fn hostile_tool_lists_still_give_a_valid_policy() {
+    let tools: Vec<String> = vec![
+        "a".into(), "a".into(), "del\u{7f}ete".into(), "new\nline".into(), "q\"uote".into(),
+        "back\\slash".into(), "tab\there".into(), "".into(), "日本語".into(),
+    ];
+    let toml = starter_policy("evil\nname = \"x\"\n[tool.hack]\naction = \"allow\"", &tools);
+    let p = Policy::from_toml(&toml).expect("policy must parse");
+    let call = |n: &str| agentleash::mcp::ToolCall { id: json!(1), name: n.into(), arguments: json!({}) };
+    let mut st = SessionState::new();
+    assert!(!matches!(p.decide(&call("hack"), &mut st), Decision::Allow { .. }), "server name injected a rule");
+    assert!(matches!(p.decide(&call("a"), &mut st), Decision::Approve { .. } | Decision::Allow { .. }));
 }

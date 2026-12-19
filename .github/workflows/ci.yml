@@ -33,7 +33,7 @@ jobs:
             if [ "$status" != "0" ]; then
               failed=1
               echo "::error::$t failed with exit $status"
-              grep -E "FAILED|panicked at" "out-$t.txt" | head -8 | while IFS= read -r l; do echo "::error::${l:0:300}"; done
+              grep -E "FAILED|panicked at" "out-$t.txt" | head -8 | while IFS= read -r l; do echo "::error::${l:0:300}"; done || true
             fi
           done
           exit $failed

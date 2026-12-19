@@ -13,3 +13,13 @@ fn message_has_only_a_cleaned_tool_name() {
     assert!(many.contains('3'));
     assert!(message("", 1).1.contains("a tool"));
 }
+
+#[test]
+fn message_strips_direction_tricks_and_markup() {
+    let (_, b) = message("safe\u{202e}txt.exe <b>bold</b> & <a href=x>y</a>", 1);
+    for bad in ['\u{202e}', '<', '>', '&'] {
+        assert!(!b.contains(bad), "{bad:?} survived: {b}");
+    }
+    let (_, b) = message("zero\u{200b}width\u{feff}", 1);
+    assert!(!b.contains('\u{200b}') && !b.contains('\u{feff}'));
+}

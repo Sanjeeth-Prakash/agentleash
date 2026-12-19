@@ -66,7 +66,7 @@ flip the rules on and off and run it. It is a simulation of the policy rules, no
 | **Human approval** | Calls marked `approve` wait on a local web page (`http://127.0.0.1:7878/`) or the CLI. No answer in 120 s means deny. Other traffic is never blocked while a call waits. |
 | **Injection tripwire** | Tool results are scanned for hidden Unicode, "ignore previous instructions" phrasing, and "send everything to <address>" requests. A hit warns the agent and *taints* the session, so a rule like `when_tainted = "deny"` can block risky tools afterwards. |
 | **Audit log** | Append-only JSON lines, hash-chained. `agentleash verify` finds edited, reordered or mid-file-deleted entries. Only SHA-256 hashes of arguments and results are stored, never the content. |
-| **Fail closed** | A bad policy, an unwritable audit log, an unanswered approval, or an unknown tool means the call is denied. |
+| **Fail closed** | A bad policy, an unwritable audit log or an unanswered approval means the call is denied. An unlisted tool follows `default`: denied if it is `deny` (the default), held for approval if it is `approve` (what `wrap` writes). |
 
 ## Install
 
@@ -90,7 +90,7 @@ you download the `.exe` by hand. You can also build it yourself: `cargo install 
 
 ```
 agentleash wrap       # finds Claude Desktop, Claude Code, Cursor and VS Code configs, shows the plan, asks first
-agentleash unwrap     # puts everything back
+agentleash unwrap     # restores the original commands (policies and audit logs stay)
 ```
 
 `wrap` starts each local MCP server once to read its real tool list, then writes a starter policy: tools that
@@ -148,7 +148,7 @@ spacing all live in one `:root` block at the top of `src/dashboard.html`.
 ### Policy reference
 
 ```toml
-default = "deny"                    # allow | deny | approve for tools not listed
+default = "deny"                    # allow | deny | approve for tools not listed (deny if omitted)
 
 [tool.read_email]
 action = "allow"
@@ -197,16 +197,22 @@ when_tainted = "deny"               # replaces `action` once suspicious content 
 ## Development
 
 ```
-cargo test        # unit and end-to-end tests, including a fake MCP server
+cargo test --locked   # unit and end-to-end tests, including a fake MCP server
 cargo clippy -- -D warnings
 ```
+
+CI runs the tests on Windows, Linux and macOS for every push.
 
 MIT licensed.
 
 ## Roadmap
 
-- Windows app (`.exe`): in development. Today agentleash is a command-line program built with `cargo`.
+- A Windows installer (`.msi`) and a Claude Desktop one-click extension (`.mcpb`): not built yet. Today agentleash is a
+  command-line program (prebuilt release or `cargo install`).
 - Remote (HTTP) MCP servers are not wrapped yet.
+
+More: [docs/QUICKSTART.md](docs/QUICKSTART.md) (5-minute walkthrough), [CONTRIBUTING.md](CONTRIBUTING.md),
+[SECURITY.md](SECURITY.md) (how to report a vulnerability).
 
 ## Website
 
