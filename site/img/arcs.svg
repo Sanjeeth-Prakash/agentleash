@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="ring" cx="0.18" cy="0.85" r="0.9"><stop offset="0" stop-color="#3a3a3a"/><stop offset="0.5" stop-color="#171717"/><stop offset="1" stop-color="#090909"/></radialGradient>
+    <radialGradient id="lamp" cx="0" cy="1" r="0.5"><stop offset="0" stop-color="#fff" stop-opacity="0.9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    
+  <filter id="grain" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="3" result="n"/>
+    <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.15000000000000002 0"/>
+  </filter>
+  </defs>
+  <rect width="1200" height="800" fill="#050505"/>
+  <circle cx="-80" cy="760" r="1046" fill="url(#ring)" stroke="#fff" stroke-opacity="0.050" stroke-width="1.2"/><circle cx="-80" cy="760" r="928" fill="url(#ring)" stroke="#fff" stroke-opacity="0.062" stroke-width="1.2"/><circle cx="-80" cy="760" r="810" fill="url(#ring)" stroke="#fff" stroke-opacity="0.074" stroke-width="1.2"/><circle cx="-80" cy="760" r="692" fill="url(#ring)" stroke="#fff" stroke-opacity="0.086" stroke-width="1.2"/><circle cx="-80" cy="760" r="574" fill="url(#ring)" stroke="#fff" stroke-opacity="0.098" stroke-width="1.2"/><circle cx="-80" cy="760" r="456" fill="url(#ring)" stroke="#fff" stroke-opacity="0.110" stroke-width="1.2"/><circle cx="-80" cy="760" r="338" fill="url(#ring)" stroke="#fff" stroke-opacity="0.122" stroke-width="1.2"/><circle cx="-80" cy="760" r="220" fill="url(#ring)" stroke="#fff" stroke-opacity="0.134" stroke-width="1.2"/>
+  <rect width="1200" height="800" fill="url(#lamp)" opacity="0.55"/>
+  <rect width="1200" height="800" filter="url(#grain)"/>
+</svg>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="band" x1="0" x2="1" y1="0" y2="0.35"><stop offset="0" stop-color="#030303"/><stop offset="0.35" stop-color="#1f1f1f"/><stop offset="0.7" stop-color="#2c2c2c"/><stop offset="1" stop-color="#0a0a0a"/></linearGradient>
+    
+  <filter id="grain" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="3" result="n"/>
+    <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.15000000000000002 0"/>
+  </filter>
+  </defs>
+  <rect width="1600" height="900" fill="#000"/>
+  <path d="M-120,-60 L-120,190 C-120,330 10,330 110,430 C210,530 210,620 210,960 L1580,960 L1580,-60 Z" fill="url(#band)"/><path d="M-120,-60 L-120,190 C-120,330 10,330 110,430 C210,530 210,620 210,960" fill="none" stroke="#fff" stroke-opacity="0.18" stroke-width="1.6"/><path d="M160,-60 L160,190 C160,330 290,330 390,430 C490,530 490,620 490,960 L1860,960 L1860,-60 Z" fill="url(#band)"/><path d="M160,-60 L160,190 C160,330 290,330 390,430 C490,530 490,620 490,960" fill="none" stroke="#fff" stroke-opacity="0.22" stroke-width="1.6"/><path d="M440,-60 L440,190 C440,330 570,330 670,430 C770,530 770,620 770,960 L2140,960 L2140,-60 Z" fill="url(#band)"/><path d="M440,-60 L440,190 C440,330 570,330 670,430 C770,530 770,620 770,960" fill="none" stroke="#fff" stroke-opacity="0.26" stroke-width="1.6"/><path d="M720,-60 L720,190 C720,330 850,330 950,430 C1050,530 1050,620 1050,960 L2420,960 L2420,-60 Z" fill="url(#band)"/><path d="M720,-60 L720,190 C720,330 850,330 950,430 C1050,530 1050,620 1050,960" fill="none" stroke="#fff" stroke-opacity="0.30" stroke-width="1.6"/><path d="M1000,-60 L1000,190 C1000,330 1130,330 1230,430 C1330,530 1330,620 1330,960 L2700,960 L2700,-60 Z" fill="url(#band)"/><path d="M1000,-60 L1000,190 C1000,330 1130,330 1230,430 C1330,530 1330,620 1330,960" fill="none" stroke="#fff" stroke-opacity="0.34" stroke-width="1.6"/><path d="M1280,-60 L1280,190 C1280,330 1410,330 1510,430 C1610,530 1610,620 1610,960 L2980,960 L2980,-60 Z" fill="url(#band)"/><path d="M1280,-60 L1280,190 C1280,330 1410,330 1510,430 C1610,530 1610,620 1610,960" fill="none" stroke="#fff" stroke-opacity="0.38" stroke-width="1.6"/>
+  <rect width="1600" height="900" filter="url(#grain)"/>
+</svg>

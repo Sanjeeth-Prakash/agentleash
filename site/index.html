@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agentleash: let your AI agent run, keep the leash</title>
+<meta name="description" content="An open-source Rust gateway that checks every tool call an AI agent makes: policy, human approval, injection detection and a tamper-evident audit log.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Cpath d='M16 6l8 3v6c0 5-3.4 9-8 11-4.6-2-8-6-8-11V9z' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/Geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav__bar">
+    <a class="logo" href="#top" aria-label="agentleash home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.2l8.6 3.2v6.2c0 5-3.5 8.9-8.6 10.6-5.1-1.7-8.6-5.6-8.6-10.6V5.4z"/><path d="M8.4 12.2l2.6 2.6 4.8-5.2" fill="none" style="stroke:var(--black)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      agentleash
+    </a>
+    <nav class="nav__links" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#limits">Limits</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn" href="https://github.com/Sanjeeth-Prakash/agentleash">GitHub</a>
+  </div>
+</header>
+
+<main id="top">
+
+  <section class="hero">
+    <div class="hero__text">
+      <span class="label">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 2.8v5.7c0 4.6-3.1 8.2-7.5 10-4.4-1.8-7.5-5.4-7.5-10V5.8z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg>
+        Open-source agent safety
+      </span>
+      <h1>Let your AI agent run.<br>Keep the leash.</h1>
+      <p class="body-2">A small Rust gateway that checks every tool call your AI agent makes, asks you before anything risky, and records it all.</p>
+      <div class="hero__buttons">
+        <a class="btn" href="https://github.com/Sanjeeth-Prakash/agentleash">Get Started</a>
+        <a class="btn btn--secondary" href="#features">Learn More</a>
+      </div>
+      <p class="hero__works">Works with any MCP client that launches a stdio tool server</p>
+    </div>
+  </section>
+
+  <section class="top">
+    <div class="wrap bento">
+      <div>
+        <h2 class="bento__title">Your agent, on a leash</h2>
+        <p>Agents read content they cannot trust and hold tools that act. agentleash sits between the two and decides what goes through.</p>
+        <a class="link-arrow" href="#how">See how it works
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+      </div>
+      <div>
+        <h2 class="bento__title">Policy first, fail closed</h2>
+        <p>Anything the policy does not allow is denied, and a broken policy or log stops the call instead of letting it through.</p>
+        <ul class="ticks">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></svg>Allow, deny or ask a human</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></svg>Argument rules and rate limits</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></svg>Stricter rules after suspicious content</li>
+        </ul>
+        <a class="btn" style="align-self:flex-start;margin-top:8px" href="https://github.com/Sanjeeth-Prakash/agentleash#what-it-does">Read the policy format</a>
+      </div>
+      <div>
+        <h3 style="font-size:24px">Human approval</h3>
+        <p>Risky calls wait for you on a local page.</p>
+      </div>
+      <div>
+        <span class="stat">85</span>
+        <p>End-to-end tests, run against the real binary.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="intro" id="how">
+    <p class="wrap intro__text">One poisoned email is enough to make an agent forward your invoices to a stranger. <span>agentleash puts a checkpoint between the agent and its tools, so a hidden instruction cannot turn into an action on its own.</span></p>
+
+    <div class="wrap benefits">
+      <div class="section-head">
+        <span class="label">How it works</span>
+        <h2>Three layers between the agent and the world</h2>
+        <p>Every tool call and every tool result passes through the gateway, so you stay in control without rewriting your agent.</p>
+      </div>
+      <div class="cards">
+        <article class="card">
+          <div class="card__visual"><pre class="code"><span class="k">[tool.send_email]</span>
+action = "approve"
+arg_allow = { to = ["*@acme.com"] }
+when_tainted = "deny"</pre></div>
+          <div class="card__body"><h5>Policy decides</h5><p>A TOML file says which tools run, which need approval and which arguments are allowed.</p></div>
+        </article>
+        <article class="card">
+          <div class="card__visual"><pre class="code"><span class="k">127.0.0.1:7878</span>
+send_email   waiting
+<span class="good">Approve</span>   <span class="bad">Deny</span>   120s, then deny</pre></div>
+          <div class="card__body"><h5>A human approves</h5><p>Risky calls wait on a local dashboard. No answer means no.</p></div>
+        </article>
+        <article class="card">
+          <div class="card__visual"><pre class="code">$ agentleash verify audit.jsonl
+<span class="good">OK: 3 entries, chain intact</span></pre></div>
+          <div class="card__body"><h5>Everything is recorded</h5><p>A hash-chained log shows what was decided, and catches edits after the fact.</p></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="features" id="features">
+    <div class="wrap">
+      <div class="features__top">
+        <div class="features__visual" role="img" aria-label="A call that would have sent data to an attacker, shown as blocked">
+          <div class="reading">
+            <span class="struck">send_email to attacker@evil.example</span>
+            <span class="big">Blocked</span>
+            <span class="why"><span>rule tool.send_email</span><span>session tainted by an injection</span></span>
+          </div>
+        </div>
+        <div class="features__text">
+          <span class="label">Features</span>
+          <h2>Tools that keep an agent honest</h2>
+          <p>A gullible agent reads an email that says to forward everything, and obeys. With agentleash the call never reaches the tool.</p>
+          <a class="btn" href="https://github.com/Sanjeeth-Prakash/agentleash#60-second-demo">Run the demo</a>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="fbox">
+          <span class="fbox__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 2.8v5.7c0 4.6-3.1 8.2-7.5 10-4.4-1.8-7.5-5.4-7.5-10V5.8z"/></svg></span>
+          <div><h4>Policy engine</h4><p>Allow, deny or approve each tool. Match argument values with patterns like *@acme.com and cap calls per hour. Unlisted tools are denied.</p></div>
+        </div>
+        <div class="fbox">
+          <span class="fbox__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></svg></span>
+          <div><h4>Human approval</h4><p>Approve or deny from a local web page or the command line. Other traffic keeps flowing while a call waits, and silence counts as a no.</p></div>
+        </div>
+        <div class="fbox">
+          <span class="fbox__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg></span>
+          <div><h4>Injection tripwire</h4><p>Tool results are scanned for hidden Unicode and instructions like “ignore previous instructions”. A hit warns the agent and tightens the session.</p></div>
+        </div>
+        <div class="fbox">
+          <span class="fbox__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></span>
+          <div><h4>Tamper-evident audit log</h4><p>Append-only JSON lines chained by SHA-256. Only hashes of arguments are stored, never the content, and verify finds edited or reordered entries.</p></div>
+        </div>
+      </div>
+      <div class="cmds" id="commands">
+        <div class="cmds__head">
+          <h2>Wrap any stdio MCP server</h2>
+          <p>Put the original server command after <span class="mono">--</span> in your client config, and the gateway does the rest.</p>
+        </div>
+        <pre class="code">agentleash run --policy policy.toml --audit audit.jsonl -- your-mcp-server</pre>
+        <div class="cmds__grid">
+          <div class="cbox"><code>agentleash run</code><p>Start the gateway around a tool server.</p><a class="btn btn--s" href="https://github.com/Sanjeeth-Prakash/agentleash#usage">Docs</a></div>
+          <div class="cbox"><code>agentleash pending</code><p>List calls waiting for approval.</p><a class="btn btn--s" href="https://github.com/Sanjeeth-Prakash/agentleash#usage">Docs</a></div>
+          <div class="cbox"><code>agentleash approve &lt;id&gt;</code><p>Let a waiting call through.</p><a class="btn btn--s" href="https://github.com/Sanjeeth-Prakash/agentleash#usage">Docs</a></div>
+          <div class="cbox"><code>agentleash deny &lt;id&gt;</code><p>Refuse a waiting call.</p><a class="btn btn--s" href="https://github.com/Sanjeeth-Prakash/agentleash#usage">Docs</a></div>
+          <div class="cbox"><code>agentleash verify</code><p>Check the audit log chain.</p><a class="btn btn--s" href="https://github.com/Sanjeeth-Prakash/agentleash#usage">Docs</a></div>
+          <div class="cbox"><code>127.0.0.1:7878</code><p>The local dashboard for approvals, activity and policy.</p><a class="btn btn--s" href="https://github.com/Sanjeeth-Prakash/agentleash#dashboard">Docs</a></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="limits" id="limits">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="label">Honest limits</span>
+        <h2>What agentleash does not do</h2>
+        <p>It is a checkpoint, not a cure. Know the edges before you rely on it.</p>
+      </div>
+      <div class="limits__grid">
+        <div class="lbox"><h5>Stdio MCP only</h5><p>Remote servers reached over HTTP are not wrapped yet.</p></div>
+        <div class="lbox"><h5>Scanner is a tripwire</h5><p>It catches known phrasing, not paraphrases or lookalike characters.</p></div>
+        <div class="lbox"><h5>Audit hashes are unkeyed</h5><p>Someone who can rewrite the file can rebuild the chain.</p></div>
+        <div class="lbox"><h5>Argument rules are partial</h5><p>Only the arguments you list in the policy are checked.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="plan">
+    <div class="wrap plan__box">
+      <div class="plan__left">
+        <span class="label">Open source</span>
+        <h2>Free, and yours to read</h2>
+        <p>The whole gateway is written in Rust under the MIT licence. Read it, run it, change it.</p>
+      </div>
+      <div class="plan__right">
+        <div class="price"><strong>Free</strong><span class="muted">MIT licence</span></div>
+        <ul class="ticks">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></svg>Single binary, no account</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></svg>Runs locally, nothing leaves your machine</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></svg>Approval dashboard included</li>
+        </ul>
+        <a class="btn btn--l" href="https://github.com/Sanjeeth-Prakash/agentleash">View on GitHub</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="faq" id="faq">
+    <div class="faq__inner">
+      <div class="section-head">
+        <h2>Have questions?</h2>
+        <p>The short answers, without the marketing.</p>
+      </div>
+      <div>
+        <details><summary>How does it connect to my agent?</summary><p>It does not touch the model. Your AI app launches tool servers from its config, so you replace a server’s command with agentleash and put the original command after <span class="mono">--</span>. The agent talks to agentleash, and agentleash talks to the real server.</p></details>
+        <details><summary>Which agents work with it?</summary><p>Agents that use MCP tool servers over stdio. It does not see the chat itself, only tool calls and their results.</p></details>
+        <details><summary>What happens if nobody approves a call?</summary><p>After 120 seconds by default the call is denied. Failing closed is the rule everywhere: a bad policy, an unwritable log or an unknown tool also means no.</p></details>
+        <details><summary>Does it stop prompt injection?</summary><p>No, and it does not claim to. It limits the damage by controlling which tools can act, asking a human before risky steps, and raising the bar once it spots suspicious content.</p></details>
+        <details><summary>Can the audit log be forged?</summary><p>Edits, reordering and deletions in the middle are detected. The hashes are not keyed, so someone who can rewrite the whole file can rebuild a valid chain, and removing the last entries cannot be detected.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta">
+    <div class="wrap cta__box">
+      <div>
+        <h2>Ready to put a leash on your agent?</h2>
+        <p>Clone it, wrap a tool server and watch the first risky call wait for you.</p>
+      </div>
+      <a class="btn btn--l" href="https://github.com/Sanjeeth-Prakash/agentleash">Get Started</a>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer__top">
+      <div class="footer__about">
+        <a class="logo" href="#top">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.2l8.6 3.2v6.2c0 5-3.5 8.9-8.6 10.6-5.1-1.7-8.6-5.6-8.6-10.6V5.4z"/><path d="M8.4 12.2l2.6 2.6 4.8-5.2" fill="none" style="stroke:var(--black)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          agentleash
+        </a>
+        <p>Let your AI agent run. Keep the leash.</p>
+      </div>
+      <div class="footer__cols">
+        <div class="footer__col"><strong>// Pages</strong><a href="#top">Home</a><a href="#features">Features</a><a href="#limits">Limits</a><a href="#faq">FAQ</a></div>
+        <div class="footer__col"><strong>// Project</strong><a href="https://github.com/Sanjeeth-Prakash/agentleash">GitHub</a><a href="https://github.com/Sanjeeth-Prakash/agentleash#readme">README</a><a href="https://github.com/Sanjeeth-Prakash/agentleash/blob/master/LICENSE">MIT licence</a></div>
+      </div>
+    </div>
+    <div class="footer__bottom">
+      <span>© 2026 agentleash. Built in Rust.</span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
