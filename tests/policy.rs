@@ -20,21 +20,34 @@ rate_limit_per_hour = 5
 "#;
 
 fn call(name: &str, args: Value) -> ToolCall {
-    ToolCall { id: json!(1), name: name.into(), arguments: args }
+    ToolCall {
+        id: json!(1),
+        name: name.into(),
+        arguments: args,
+    }
 }
 
 #[test]
 fn unknown_tool_uses_default_deny() {
     let p = Policy::from_toml(POLICY).unwrap();
-    let d = p.decide(&call("delete_everything", json!({})), &mut SessionState::new());
-    assert!(matches!(d, Decision::Deny { ref rule, .. } if rule == "default"), "{d:?}");
+    let d = p.decide(
+        &call("delete_everything", json!({})),
+        &mut SessionState::new(),
+    );
+    assert!(
+        matches!(d, Decision::Deny { ref rule, .. } if rule == "default"),
+        "{d:?}"
+    );
 }
 
 #[test]
 fn allow_rule_allows() {
     let p = Policy::from_toml(POLICY).unwrap();
     let d = p.decide(&call("read_email", json!({})), &mut SessionState::new());
-    assert!(matches!(d, Decision::Allow { ref rule } if rule == "tool.read_email"), "{d:?}");
+    assert!(
+        matches!(d, Decision::Allow { ref rule } if rule == "tool.read_email"),
+        "{d:?}"
+    );
 }
 
 #[test]
@@ -51,8 +64,14 @@ fn arg_allow_blocks_other_domain() {
 fn missing_or_non_string_constrained_arg_is_denied() {
     let p = Policy::from_toml(POLICY).unwrap();
     let mut s = SessionState::new();
-    assert!(matches!(p.decide(&call("send_email", json!({})), &mut s), Decision::Deny { .. }));
-    assert!(matches!(p.decide(&call("send_email", json!({"to": 5})), &mut s), Decision::Deny { .. }));
+    assert!(matches!(
+        p.decide(&call("send_email", json!({})), &mut s),
+        Decision::Deny { .. }
+    ));
+    assert!(matches!(
+        p.decide(&call("send_email", json!({"to": 5})), &mut s),
+        Decision::Deny { .. }
+    ));
 }
 
 #[test]
@@ -60,7 +79,10 @@ fn rate_limit_denies_sixth_call_in_hour() {
     let p = Policy::from_toml(POLICY).unwrap();
     let mut s = SessionState::new();
     for _ in 0..5 {
-        assert!(matches!(p.decide(&call("ping", json!({})), &mut s), Decision::Allow { .. }));
+        assert!(matches!(
+            p.decide(&call("ping", json!({})), &mut s),
+            Decision::Allow { .. }
+        ));
     }
     let sixth = p.decide(&call("ping", json!({})), &mut s);
     assert!(matches!(sixth, Decision::Deny { .. }), "{sixth:?}");
@@ -84,6 +106,9 @@ fn invalid_toml_is_error() {
 #[test]
 fn unicode_tool_name_does_not_panic() {
     let p = Policy::from_toml(POLICY).unwrap();
-    let d = p.decide(&call("réad_émail\u{202e}💥", json!({"a": "ü"})), &mut SessionState::new());
+    let d = p.decide(
+        &call("réad_émail\u{202e}💥", json!({"a": "ü"})),
+        &mut SessionState::new(),
+    );
     assert!(matches!(d, Decision::Deny { .. }));
 }

@@ -29,13 +29,22 @@ async fn setup(timeout_ms: u64) -> Setup {
     let (client, gr, gw) = common::pair();
     let cfg = ProxyConfig {
         server_cmd: vec![common::fake_server()],
-        env: vec![("FAKE_CALL_LOG".into(), calls_log.to_string_lossy().into_owned())],
+        env: vec![(
+            "FAKE_CALL_LOG".into(),
+            calls_log.to_string_lossy().into_owned(),
+        )],
         policy: Some(Policy::from_toml(POLICY).unwrap()),
         audit: Some(AuditLog::open(&dir.path().join("audit.jsonl")).unwrap()),
         approvals: Some(queue),
     };
     let gateway = tokio::spawn(run(cfg, gr, gw));
-    Setup { client, addr, gateway, calls_log, _dir: dir }
+    Setup {
+        client,
+        addr,
+        gateway,
+        calls_log,
+        _dir: dir,
+    }
 }
 
 fn send_email(id: u64) -> Value {
@@ -44,7 +53,9 @@ fn send_email(id: u64) -> Value {
 
 async fn wait_pending(addr: SocketAddr) -> u64 {
     for _ in 0..100 {
-        let (_, body) = http_request(addr, "GET", "/api/pending", None, &[]).await.unwrap();
+        let (_, body) = http_request(addr, "GET", "/api/pending", None, &[])
+            .await
+            .unwrap();
         let v: Vec<Value> = serde_json::from_str(&body).unwrap();
         if let Some(p) = v.first() {
             return p["id"].as_u64().unwrap();
@@ -59,14 +70,25 @@ async fn approved_call_reaches_server_only_after_approval() {
     let mut s = setup(10_000).await;
     s.client.send(send_email(1)).await;
     let id = wait_pending(s.addr).await;
-    assert!(!s.calls_log.exists(), "must not reach the server before approval");
+    assert!(
+        !s.calls_log.exists(),
+        "must not reach the server before approval"
+    );
 
     // Other traffic is not blocked while a call waits.
     s.client.send(json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_email","arguments":{}}})).await;
     let r = s.client.recv().await;
     assert_eq!(r["id"], 2);
 
-    http_request(s.addr, "POST", &format!("/api/decide/{id}"), Some(r#"{"approve":true}"#), &[(CSRF_HEADER, "1")]).await.unwrap();
+    http_request(
+        s.addr,
+        "POST",
+        &format!("/api/decide/{id}"),
+        Some(r#"{"approve":true}"#),
+        &[(CSRF_HEADER, "1")],
+    )
+    .await
+    .unwrap();
     let r = s.client.recv().await;
     assert_eq!(r["id"], 1);
     assert_eq!(r["result"]["content"][0]["text"], "sent to a@acme.com");
@@ -80,7 +102,15 @@ async fn denied_call_never_reaches_server() {
     let mut s = setup(10_000).await;
     s.client.send(send_email(1)).await;
     let id = wait_pending(s.addr).await;
-    http_request(s.addr, "POST", &format!("/api/decide/{id}"), Some(r#"{"approve":false}"#), &[(CSRF_HEADER, "1")]).await.unwrap();
+    http_request(
+        s.addr,
+        "POST",
+        &format!("/api/decide/{id}"),
+        Some(r#"{"approve":false}"#),
+        &[(CSRF_HEADER, "1")],
+    )
+    .await
+    .unwrap();
     let r = s.client.recv().await;
     assert_eq!(r["result"]["isError"], true);
     drop(s.client);
@@ -94,7 +124,10 @@ async fn unanswered_call_times_out_and_never_reaches_server() {
     s.client.send(send_email(1)).await;
     let r = s.client.recv().await;
     assert_eq!(r["result"]["isError"], true);
-    assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("timed out"));
+    assert!(r["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("timed out"));
     drop(s.client);
     s.gateway.await.unwrap().unwrap();
     assert!(!s.calls_log.exists());
@@ -107,5 +140,8 @@ async fn client_leaving_while_call_waits_shuts_down_promptly() {
     wait_pending(s.addr).await;
     drop(s.client);
     let done = tokio::time::timeout(Duration::from_secs(5), s.gateway).await;
-    assert!(done.is_ok(), "gateway should not hang waiting for approval after the client left");
+    assert!(
+        done.is_ok(),
+        "gateway should not hang waiting for approval after the client left"
+    );
 }

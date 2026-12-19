@@ -54,15 +54,27 @@ pub struct ApprovalQueue {
 
 impl ApprovalQueue {
     pub fn new(timeout: Duration) -> Arc<ApprovalQueue> {
-        Arc::new(ApprovalQueue { timeout, next_id: AtomicU64::new(1), waiting: Mutex::new(HashMap::new()) })
+        Arc::new(ApprovalQueue {
+            timeout,
+            next_id: AtomicU64::new(1),
+            waiting: Mutex::new(HashMap::new()),
+        })
     }
 
     /// Holds `call` until a human decides, or until the timeout (which counts as a denial).
     pub async fn request(&self, call: &ToolCall, reason: &str) -> Verdict {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = oneshot::channel();
-        let info = PendingInfo { id, tool: call.name.clone(), arguments: call.arguments.clone(), reason: reason.into() };
-        self.waiting.lock().unwrap().insert(id, Waiting { info, tx });
+        let info = PendingInfo {
+            id,
+            tool: call.name.clone(),
+            arguments: call.arguments.clone(),
+            reason: reason.into(),
+        };
+        self.waiting
+            .lock()
+            .unwrap()
+            .insert(id, Waiting { info, tx });
         match tokio::time::timeout(self.timeout, rx).await {
             Ok(Ok(true)) => Verdict::Approved,
             Ok(_) => Verdict::Denied,
@@ -74,7 +86,13 @@ impl ApprovalQueue {
     }
 
     pub fn pending(&self) -> Vec<PendingInfo> {
-        let mut v: Vec<_> = self.waiting.lock().unwrap().values().map(|w| w.info.clone()).collect();
+        let mut v: Vec<_> = self
+            .waiting
+            .lock()
+            .unwrap()
+            .values()
+            .map(|w| w.info.clone())
+            .collect();
         v.sort_by_key(|p| p.id);
         v
     }
@@ -93,7 +111,9 @@ pub async fn serve(queue: Arc<ApprovalQueue>, addr: SocketAddr) -> Result<()> {
     if !addr.ip().is_loopback() {
         bail!("approval server must bind to a loopback address, got {addr}");
     }
-    let listener = TcpListener::bind(addr).await.with_context(|| format!("cannot bind approval server on {addr}"))?;
+    let listener = TcpListener::bind(addr)
+        .await
+        .with_context(|| format!("cannot bind approval server on {addr}"))?;
     serve_listener(queue, listener).await
 }
 
@@ -113,7 +133,11 @@ pub async fn serve_listener(queue: Arc<ApprovalQueue>, listener: TcpListener) ->
 
 /// Blocks DNS-rebinding: only requests addressed to a loopback host name are served.
 async fn check_host(req: Request, next: Next) -> Response {
-    let host = req.headers().get("host").and_then(|h| h.to_str().ok()).unwrap_or("");
+    let host = req
+        .headers()
+        .get("host")
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
     let name = if let Some(rest) = host.strip_prefix('[') {
         rest.split(']').next().unwrap_or("")
     } else {
@@ -198,7 +222,9 @@ pub async fn http_request(
     body: Option<&str>,
     headers: &[(&str, &str)],
 ) -> Result<(u16, String)> {
-    let mut stream = TcpStream::connect(addr).await.with_context(|| format!("cannot reach approval server at {addr}"))?;
+    let mut stream = TcpStream::connect(addr)
+        .await
+        .with_context(|| format!("cannot reach approval server at {addr}"))?;
     let mut req = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
     if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
         req.push_str(&format!("Host: {addr}\r\n"));
@@ -207,7 +233,10 @@ pub async fn http_request(
         req.push_str(&format!("{k}: {v}\r\n"));
     }
     if let Some(b) = body {
-        req.push_str(&format!("Content-Type: application/json\r\nContent-Length: {}\r\n", b.len()));
+        req.push_str(&format!(
+            "Content-Type: application/json\r\nContent-Length: {}\r\n",
+            b.len()
+        ));
     }
     req.push_str("\r\n");
     if let Some(b) = body {
@@ -223,6 +252,9 @@ pub async fn http_request(
         .and_then(|l| l.split_whitespace().nth(1))
         .and_then(|s| s.parse::<u16>().ok())
         .context("malformed HTTP response")?;
-    let body = text.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default();
+    let body = text
+        .split_once("\r\n\r\n")
+        .map(|(_, b)| b.to_string())
+        .unwrap_or_default();
     Ok((status, body))
 }

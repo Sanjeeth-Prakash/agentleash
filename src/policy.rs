@@ -71,7 +71,8 @@ impl Policy {
     }
 
     pub fn from_file(path: &std::path::Path) -> Result<Policy> {
-        let text = std::fs::read_to_string(path).with_context(|| format!("cannot read policy {}", path.display()))?;
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("cannot read policy {}", path.display()))?;
         Self::from_toml(&text)
     }
 
@@ -79,7 +80,9 @@ impl Policy {
     pub fn decide(&self, call: &ToolCall, state: &mut SessionState) -> Decision {
         let Some(rule) = self.raw.tool.get(&call.name) else {
             return match self.raw.default {
-                Action::Allow => Decision::Allow { rule: "default".into() },
+                Action::Allow => Decision::Allow {
+                    rule: "default".into(),
+                },
                 Action::Approve => Decision::Approve {
                     rule: "default".into(),
                     reason: format!("no rule for tool `{}`", call.name),
@@ -102,7 +105,10 @@ impl Policy {
             } else {
                 "tool is denied by policy"
             };
-            return Decision::Deny { rule: id, reason: why.into() };
+            return Decision::Deny {
+                rule: id,
+                reason: why.into(),
+            };
         }
 
         for (arg, patterns) in &rule.arg_allow {
@@ -112,7 +118,10 @@ impl Policy {
                 .and_then(|v| v.as_str())
                 .is_some_and(|val| patterns.iter().any(|p| glob_match(p, val)));
             if !ok {
-                return Decision::Deny { rule: id, reason: format!("argument `{arg}` is not on the allow list") };
+                return Decision::Deny {
+                    rule: id,
+                    reason: format!("argument `{arg}` is not on the allow list"),
+                };
             }
         }
 
@@ -122,14 +131,20 @@ impl Policy {
             state.calls.retain(|(_, t)| now.duration_since(*t) < hour);
             let used = state.calls.iter().filter(|(n, _)| n == &call.name).count();
             if used >= limit {
-                return Decision::Deny { rule: id, reason: format!("rate limit of {limit} per hour reached") };
+                return Decision::Deny {
+                    rule: id,
+                    reason: format!("rate limit of {limit} per hour reached"),
+                };
             }
             state.calls.push((call.name.clone(), now));
         }
 
         match action {
             Action::Allow => Decision::Allow { rule: id },
-            _ => Decision::Approve { rule: id, reason: "policy requires human approval".into() },
+            _ => Decision::Approve {
+                rule: id,
+                reason: "policy requires human approval".into(),
+            },
         }
     }
 }

@@ -43,5 +43,9 @@ async fn denied_call_gets_blocked_response_and_never_reaches_server() {
     gateway.await.unwrap().unwrap();
 
     let calls = std::fs::read_to_string(&log).unwrap();
-    assert_eq!(calls.trim(), "read_email", "send_email must never reach the server");
+    assert_eq!(
+        calls.trim(),
+        "read_email",
+        "send_email must never reach the server"
+    );
 }

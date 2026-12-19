@@ -19,8 +19,15 @@ pub fn parse_tool_call(line: &str) -> Option<ToolCall> {
     let id = v.get("id")?.clone();
     let params = v.get("params")?;
     let name = params.get("name")?.as_str()?.to_string();
-    let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-    Some(ToolCall { id, name, arguments })
+    let arguments = params
+        .get("arguments")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    Some(ToolCall {
+        id,
+        name,
+        arguments,
+    })
 }
 
 /// A tool-level error result for `id`, readable by the agent. One JSON line, no trailing newline.
@@ -62,7 +69,10 @@ mod tests {
     #[test]
     fn ignores_other_messages_and_garbage() {
         assert!(parse_tool_call(r#"{"jsonrpc":"2.0","id":1,"method":"initialize"}"#).is_none());
-        assert!(parse_tool_call(r#"{"jsonrpc":"2.0","method":"tools/call","params":{"name":"x"}}"#).is_none());
+        assert!(parse_tool_call(
+            r#"{"jsonrpc":"2.0","method":"tools/call","params":{"name":"x"}}"#
+        )
+        .is_none());
         assert!(parse_tool_call("not json").is_none());
     }
 
@@ -71,6 +81,9 @@ mod tests {
         let v: Value = serde_json::from_str(&blocked_response(&json!(3), "nope")).unwrap();
         assert_eq!(v["id"], 3);
         assert_eq!(v["result"]["isError"], true);
-        assert_eq!(v["result"]["content"][0]["text"], "Blocked by agentleash: nope");
+        assert_eq!(
+            v["result"]["content"][0]["text"],
+            "Blocked by agentleash: nope"
+        );
     }
 }

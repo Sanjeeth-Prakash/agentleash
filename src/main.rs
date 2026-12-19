@@ -10,7 +10,11 @@ use std::time::Duration;
 use tokio::io::BufReader;
 
 #[derive(Parser)]
-#[command(name = "agentleash", version, about = "Policy, approval and audit gateway for AI agents and MCP tools")]
+#[command(
+    name = "agentleash",
+    version,
+    about = "Policy, approval and audit gateway for AI agents and MCP tools"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -58,8 +62,14 @@ enum Command {
 
 async fn decide(addr: SocketAddr, id: u64, approve: bool) -> anyhow::Result<()> {
     let body = format!("{{\"approve\":{approve}}}");
-    let (status, text) =
-        approval::http_request(addr, "POST", &format!("/api/decide/{id}"), Some(&body), &[(CSRF_HEADER, "1")]).await?;
+    let (status, text) = approval::http_request(
+        addr,
+        "POST",
+        &format!("/api/decide/{id}"),
+        Some(&body),
+        &[(CSRF_HEADER, "1")],
+    )
+    .await?;
     match status {
         204 => {
             println!("{} call {id}", if approve { "approved" } else { "denied" });
@@ -73,9 +83,17 @@ async fn decide(addr: SocketAddr, id: u64, approve: bool) -> anyhow::Result<()> 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     // Stdout is reserved for MCP traffic, so logs go to stderr.
-    tracing_subscriber::fmt().with_writer(std::io::stderr).init();
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .init();
     match Cli::parse().command {
-        Command::Run { policy, audit, approval_addr, approval_timeout_secs, server_cmd } => {
+        Command::Run {
+            policy,
+            audit,
+            approval_addr,
+            approval_timeout_secs,
+            server_cmd,
+        } => {
             let queue = ApprovalQueue::new(Duration::from_secs(approval_timeout_secs));
             let server = tokio::spawn(approval::serve(queue.clone(), approval_addr));
             // Fail at startup, not on the first held call, if the approval page cannot start.
@@ -105,16 +123,24 @@ async fn main() -> anyhow::Result<()> {
             }
         },
         Command::Pending { approval_addr } => {
-            let (status, body) = approval::http_request(approval_addr, "GET", "/api/pending", None, &[]).await?;
+            let (status, body) =
+                approval::http_request(approval_addr, "GET", "/api/pending", None, &[]).await?;
             if status != 200 {
                 bail!("unexpected response {status}");
             }
-            let items: Vec<serde_json::Value> = serde_json::from_str(&body).context("bad response")?;
+            let items: Vec<serde_json::Value> =
+                serde_json::from_str(&body).context("bad response")?;
             if items.is_empty() {
                 println!("nothing waiting");
             }
             for it in items {
-                println!("#{}  {}  {}  ({})", it["id"], it["tool"].as_str().unwrap_or("?"), it["arguments"], it["reason"].as_str().unwrap_or(""));
+                println!(
+                    "#{}  {}  {}  ({})",
+                    it["id"],
+                    it["tool"].as_str().unwrap_or("?"),
+                    it["arguments"],
+                    it["reason"].as_str().unwrap_or("")
+                );
             }
             Ok(())
         }

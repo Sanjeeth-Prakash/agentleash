@@ -9,7 +9,8 @@ use serde_json::json;
 async fn every_decision_is_logged_and_chain_verifies() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("audit.jsonl");
-    let policy = Policy::from_toml("default = \"deny\"\n[tool.read_email]\naction = \"allow\"\n").unwrap();
+    let policy =
+        Policy::from_toml("default = \"deny\"\n[tool.read_email]\naction = \"allow\"\n").unwrap();
 
     let (mut client, gr, gw) = common::pair();
     let cfg = ProxyConfig {

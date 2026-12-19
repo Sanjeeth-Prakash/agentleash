@@ -6,10 +6,15 @@ use serde_json::json;
 #[tokio::test]
 async fn forwards_initialize_and_tool_call() {
     let (mut client, gr, gw) = common::pair();
-    let cfg = ProxyConfig { server_cmd: vec![common::fake_server()], ..Default::default() };
+    let cfg = ProxyConfig {
+        server_cmd: vec![common::fake_server()],
+        ..Default::default()
+    };
     let gateway = tokio::spawn(run(cfg, gr, gw));
 
-    client.send(json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})).await;
+    client
+        .send(json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}))
+        .await;
     let r = client.recv().await;
     assert_eq!(r["id"], 1);
     assert_eq!(r["result"]["serverInfo"]["name"], "fake");

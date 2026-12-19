@@ -6,7 +6,11 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 /// Path to the compiled `fake_server` example (built by `cargo test`).
 pub fn fake_server() -> String {
     // The test binary's location varies by cargo version, so walk up until `examples/fake_server` exists.
-    let name = if cfg!(windows) { "fake_server.exe" } else { "fake_server" };
+    let name = if cfg!(windows) {
+        "fake_server.exe"
+    } else {
+        "fake_server"
+    };
     let exe = std::env::current_exe().unwrap();
     for dir in exe.ancestors().skip(1) {
         let p: PathBuf = dir.join("examples").join(name);
@@ -25,15 +29,21 @@ pub struct Client {
 
 impl Client {
     pub async fn send(&mut self, v: Value) {
-        self.writer.write_all(format!("{v}\n").as_bytes()).await.unwrap();
+        self.writer
+            .write_all(format!("{v}\n").as_bytes())
+            .await
+            .unwrap();
         self.writer.flush().await.unwrap();
     }
     pub async fn recv(&mut self) -> Value {
         let mut line = String::new();
-        let n = tokio::time::timeout(std::time::Duration::from_secs(10), self.reader.read_line(&mut line))
-            .await
-            .expect("timed out waiting for gateway")
-            .unwrap();
+        let n = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            self.reader.read_line(&mut line),
+        )
+        .await
+        .expect("timed out waiting for gateway")
+        .unwrap();
         assert!(n > 0, "gateway closed the stream");
         serde_json::from_str(&line).unwrap()
     }
@@ -48,5 +58,12 @@ pub fn pair() -> (
     let (test_side, gw_side) = tokio::io::duplex(1 << 20);
     let (tr, tw) = tokio::io::split(test_side);
     let (gr, gw) = tokio::io::split(gw_side);
-    (Client { reader: BufReader::new(tr), writer: tw }, BufReader::new(gr), gw)
+    (
+        Client {
+            reader: BufReader::new(tr),
+            writer: tw,
+        },
+        BufReader::new(gr),
+        gw,
+    )
 }

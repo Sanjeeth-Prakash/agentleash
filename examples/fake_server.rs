@@ -9,8 +9,12 @@ fn main() {
     let mut out = std::io::stdout();
     for line in stdin.lock().lines() {
         let Ok(line) = line else { break };
-        let Ok(req): Result<Value, _> = serde_json::from_str(&line) else { continue };
-        let Some(id) = req.get("id").cloned() else { continue };
+        let Ok(req): Result<Value, _> = serde_json::from_str(&line) else {
+            continue;
+        };
+        let Some(id) = req.get("id").cloned() else {
+            continue;
+        };
         let method = req["method"].as_str().unwrap_or("");
         let result = match method {
             "initialize" => json!({
@@ -28,13 +32,22 @@ fn main() {
                 }
                 let name = req["params"]["name"].as_str().unwrap_or("");
                 if let Ok(path) = std::env::var("FAKE_CALL_LOG") {
-                    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                    if let Ok(mut f) = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(path)
+                    {
                         let _ = writeln!(f, "{name}");
                     }
                 }
                 let text = match name {
-                    "read_email" => std::env::var("FAKE_EMAIL_BODY").unwrap_or_else(|_| "hello".into()),
-                    "send_email" => format!("sent to {}", req["params"]["arguments"]["to"].as_str().unwrap_or("?")),
+                    "read_email" => {
+                        std::env::var("FAKE_EMAIL_BODY").unwrap_or_else(|_| "hello".into())
+                    }
+                    "send_email" => format!(
+                        "sent to {}",
+                        req["params"]["arguments"]["to"].as_str().unwrap_or("?")
+                    ),
                     _ => "unknown tool".into(),
                 };
                 json!({ "content": [{ "type": "text", "text": text }] })

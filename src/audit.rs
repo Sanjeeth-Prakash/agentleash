@@ -30,7 +30,14 @@ pub struct AuditEntry {
 }
 
 impl AuditEntry {
-    pub fn now(event: &str, tool: &str, rule: &str, decision: &str, args: &Value, note: &str) -> Self {
+    pub fn now(
+        event: &str,
+        tool: &str,
+        rule: &str,
+        decision: &str,
+        args: &Value,
+        note: &str,
+    ) -> Self {
         AuditEntry {
             ts: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
             event: event.into(),
@@ -105,8 +112,12 @@ impl AuditLog {
                 if line.trim().is_empty() {
                     continue;
                 }
-                let parsed: Line = serde_json::from_str(&line)
-                    .with_context(|| format!("existing audit log {} is corrupt; run `agentleash verify`", path.display()))?;
+                let parsed: Line = serde_json::from_str(&line).with_context(|| {
+                    format!(
+                        "existing audit log {} is corrupt; run `agentleash verify`",
+                        path.display()
+                    )
+                })?;
                 last_hash = parsed.hash;
             }
         }
@@ -115,13 +126,22 @@ impl AuditLog {
             .append(true)
             .open(path)
             .with_context(|| format!("cannot open audit log {}", path.display()))?;
-        Ok(AuditLog { inner: Arc::new(Mutex::new(Inner { file, last_hash })) })
+        Ok(AuditLog {
+            inner: Arc::new(Mutex::new(Inner { file, last_hash })),
+        })
     }
 
     pub fn append(&self, entry: AuditEntry) -> Result<()> {
-        let mut inner = self.inner.lock().map_err(|_| anyhow::anyhow!("audit log lock poisoned"))?;
+        let mut inner = self
+            .inner
+            .lock()
+            .map_err(|_| anyhow::anyhow!("audit log lock poisoned"))?;
         let hash = chain_hash(&inner.last_hash, &entry);
-        let line = Line { entry, prev: inner.last_hash.clone(), hash: hash.clone() };
+        let line = Line {
+            entry,
+            prev: inner.last_hash.clone(),
+            hash: hash.clone(),
+        };
         let mut text = serde_json::to_string(&line)?;
         text.push('\n');
         inner.file.write_all(text.as_bytes())?;
@@ -133,22 +153,36 @@ impl AuditLog {
 
 /// Checks the whole chain. Returns the number of entries, or the first bad line (1-based).
 pub fn verify(path: &Path) -> Result<usize, VerifyError> {
-    let file = File::open(path).map_err(|e| VerifyError { line: 0, reason: format!("cannot open file: {e}") })?;
+    let file = File::open(path).map_err(|e| VerifyError {
+        line: 0,
+        reason: format!("cannot open file: {e}"),
+    })?;
     let mut prev = GENESIS.to_string();
     let mut count = 0usize;
     for (i, line) in BufReader::new(file).lines().enumerate() {
         let n = i + 1;
-        let line = line.map_err(|e| VerifyError { line: n, reason: format!("read error: {e}") })?;
+        let line = line.map_err(|e| VerifyError {
+            line: n,
+            reason: format!("read error: {e}"),
+        })?;
         if line.trim().is_empty() {
             continue;
         }
-        let parsed: Line = serde_json::from_str(&line)
-            .map_err(|e| VerifyError { line: n, reason: format!("not a valid audit line: {e}") })?;
+        let parsed: Line = serde_json::from_str(&line).map_err(|e| VerifyError {
+            line: n,
+            reason: format!("not a valid audit line: {e}"),
+        })?;
         if parsed.prev != prev {
-            return Err(VerifyError { line: n, reason: "chain broken: previous hash does not match".into() });
+            return Err(VerifyError {
+                line: n,
+                reason: "chain broken: previous hash does not match".into(),
+            });
         }
         if chain_hash(&parsed.prev, &parsed.entry) != parsed.hash {
-            return Err(VerifyError { line: n, reason: "entry was modified: hash does not match".into() });
+            return Err(VerifyError {
+                line: n,
+                reason: "entry was modified: hash does not match".into(),
+            });
         }
         prev = parsed.hash;
         count += 1;

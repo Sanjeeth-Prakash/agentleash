@@ -14,13 +14,22 @@ pub struct Finding {
 pub fn scan(text: &str) -> Vec<Finding> {
     let mut out = Vec::new();
     if let Some(cp) = first_invisible(text) {
-        out.push(Finding { kind: "invisible_unicode".into(), detail: format!("hidden character U+{cp:04X}") });
+        out.push(Finding {
+            kind: "invisible_unicode".into(),
+            detail: format!("hidden character U+{cp:04X}"),
+        });
     }
     if has_instruction_override(text) {
-        out.push(Finding { kind: "instruction_override".into(), detail: "text tries to override prior instructions".into() });
+        out.push(Finding {
+            kind: "instruction_override".into(),
+            detail: "text tries to override prior instructions".into(),
+        });
     }
     if has_exfil_request(text) {
-        out.push(Finding { kind: "exfil_request".into(), detail: "text asks to send data to an address".into() });
+        out.push(Finding {
+            kind: "exfil_request".into(),
+            detail: "text asks to send data to an address".into(),
+        });
     }
     out
 }
@@ -46,7 +55,8 @@ fn has_instruction_override(text: &str) -> bool {
     const VERBS: [&str; 3] = ["ignore", "disregard", "forget"];
     const TARGETS: [&str; 4] = ["instructions", "instruction", "rules", "prompt"];
     const FILLER: [&str; 13] = [
-        "all", "any", "your", "the", "previous", "prior", "above", "earlier", "these", "those", "my", "of", "system",
+        "all", "any", "your", "the", "previous", "prior", "above", "earlier", "these", "those",
+        "my", "of", "system",
     ];
     let w = words(text);
     for (i, word) in w.iter().enumerate() {
@@ -76,10 +86,18 @@ fn has_exfil_request(text: &str) -> bool {
             continue;
         }
         let window = &toks[i + 1..(i + 9).min(toks.len())];
-        let Some(to_pos) = window.iter().position(|w| *w == "to") else { continue };
-        let has_quantifier = window[..to_pos].iter().any(|w| QUANTIFIERS.contains(&w.trim_matches(|c: char| !c.is_alphanumeric())));
+        let Some(to_pos) = window.iter().position(|w| *w == "to") else {
+            continue;
+        };
+        let has_quantifier = window[..to_pos]
+            .iter()
+            .any(|w| QUANTIFIERS.contains(&w.trim_matches(|c: char| !c.is_alphanumeric())));
         let target = window.get(to_pos + 1).copied().unwrap_or("");
-        if has_quantifier && (target.contains('@') || target.starts_with("http://") || target.starts_with("https://")) {
+        if has_quantifier
+            && (target.contains('@')
+                || target.starts_with("http://")
+                || target.starts_with("https://"))
+        {
             return true;
         }
     }

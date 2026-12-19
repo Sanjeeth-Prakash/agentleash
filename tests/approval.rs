@@ -1,4 +1,6 @@
-use agentleash::approval::{http_request, serve, serve_listener, ApprovalQueue, Verdict, CSRF_HEADER};
+use agentleash::approval::{
+    http_request, serve, serve_listener, ApprovalQueue, Verdict, CSRF_HEADER,
+};
 use agentleash::mcp::ToolCall;
 use serde_json::{json, Value};
 use std::net::SocketAddr;
@@ -7,7 +9,11 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 
 fn call() -> ToolCall {
-    ToolCall { id: json!(1), name: "send_email".into(), arguments: json!({"to": "a@acme.com"}) }
+    ToolCall {
+        id: json!(1),
+        name: "send_email".into(),
+        arguments: json!({"to": "a@acme.com"}),
+    }
 }
 
 async fn start(timeout_ms: u64) -> (Arc<ApprovalQueue>, SocketAddr) {
@@ -20,7 +26,9 @@ async fn start(timeout_ms: u64) -> (Arc<ApprovalQueue>, SocketAddr) {
 
 async fn first_pending_id(addr: SocketAddr) -> u64 {
     for _ in 0..100 {
-        let (status, body) = http_request(addr, "GET", "/api/pending", None, &[]).await.unwrap();
+        let (status, body) = http_request(addr, "GET", "/api/pending", None, &[])
+            .await
+            .unwrap();
         assert_eq!(status, 200);
         let v: Vec<Value> = serde_json::from_str(&body).unwrap();
         if let Some(first) = v.first() {
@@ -39,9 +47,15 @@ async fn approve_via_api_returns_approved() {
         async move { q.request(&call(), "needs a human").await }
     });
     let id = first_pending_id(addr).await;
-    let (s, _) = http_request(addr, "POST", &format!("/api/decide/{id}"), Some(r#"{"approve":true}"#), &[(CSRF_HEADER, "1")])
-        .await
-        .unwrap();
+    let (s, _) = http_request(
+        addr,
+        "POST",
+        &format!("/api/decide/{id}"),
+        Some(r#"{"approve":true}"#),
+        &[(CSRF_HEADER, "1")],
+    )
+    .await
+    .unwrap();
     assert_eq!(s, 204);
     assert_eq!(waiter.await.unwrap(), Verdict::Approved);
 }
@@ -54,9 +68,15 @@ async fn deny_via_api_returns_denied() {
         async move { q.request(&call(), "x").await }
     });
     let id = first_pending_id(addr).await;
-    http_request(addr, "POST", &format!("/api/decide/{id}"), Some(r#"{"approve":false}"#), &[(CSRF_HEADER, "1")])
-        .await
-        .unwrap();
+    http_request(
+        addr,
+        "POST",
+        &format!("/api/decide/{id}"),
+        Some(r#"{"approve":false}"#),
+        &[(CSRF_HEADER, "1")],
+    )
+    .await
+    .unwrap();
     assert_eq!(waiter.await.unwrap(), Verdict::Denied);
 }
 
@@ -64,7 +84,10 @@ async fn deny_via_api_returns_denied() {
 async fn no_answer_times_out() {
     let q = ApprovalQueue::new(Duration::from_millis(200));
     assert_eq!(q.request(&call(), "x").await, Verdict::TimedOut);
-    assert!(q.pending().is_empty(), "timed-out call must leave the queue");
+    assert!(
+        q.pending().is_empty(),
+        "timed-out call must leave the queue"
+    );
 }
 
 #[tokio::test]
@@ -82,7 +105,15 @@ async fn post_without_csrf_header_is_rejected_and_call_stays_pending() {
         async move { q.request(&call(), "x").await }
     });
     let id = first_pending_id(addr).await;
-    let (s, _) = http_request(addr, "POST", &format!("/api/decide/{id}"), Some(r#"{"approve":true}"#), &[]).await.unwrap();
+    let (s, _) = http_request(
+        addr,
+        "POST",
+        &format!("/api/decide/{id}"),
+        Some(r#"{"approve":true}"#),
+        &[],
+    )
+    .await
+    .unwrap();
     assert_eq!(s, 403);
     assert_eq!(q.pending().len(), 1);
     q.decide(id, false);
@@ -92,13 +123,29 @@ async fn post_without_csrf_header_is_rejected_and_call_stays_pending() {
 #[tokio::test]
 async fn foreign_host_header_is_rejected() {
     let (_q, addr) = start(1000).await;
-    let (s, _) = http_request(addr, "GET", "/api/pending", None, &[("Host", "evil.example.com")]).await.unwrap();
+    let (s, _) = http_request(
+        addr,
+        "GET",
+        "/api/pending",
+        None,
+        &[("Host", "evil.example.com")],
+    )
+    .await
+    .unwrap();
     assert_eq!(s, 403);
 }
 
 #[tokio::test]
 async fn deciding_unknown_id_is_404() {
     let (_q, addr) = start(1000).await;
-    let (s, _) = http_request(addr, "POST", "/api/decide/999", Some(r#"{"approve":true}"#), &[(CSRF_HEADER, "1")]).await.unwrap();
+    let (s, _) = http_request(
+        addr,
+        "POST",
+        "/api/decide/999",
+        Some(r#"{"approve":true}"#),
+        &[(CSRF_HEADER, "1")],
+    )
+    .await
+    .unwrap();
     assert_eq!(s, 404);
 }

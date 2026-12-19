@@ -37,13 +37,20 @@ type ServerIn = Arc<tokio::sync::Mutex<Option<ChildStdin>>>;
 
 async fn send_to_server(server_in: &ServerIn, text: &str) -> bool {
     let mut guard = server_in.lock().await;
-    let Some(stdin) = guard.as_mut() else { return false };
-    stdin.write_all(text.as_bytes()).await.is_ok() && stdin.write_all(b"\n").await.is_ok() && stdin.flush().await.is_ok()
+    let Some(stdin) = guard.as_mut() else {
+        return false;
+    };
+    stdin.write_all(text.as_bytes()).await.is_ok()
+        && stdin.write_all(b"\n").await.is_ok()
+        && stdin.flush().await.is_ok()
 }
 
 fn record(audit: &Option<AuditLog>, entry: AuditEntry) -> bool {
     match audit {
-        Some(log) => log.append(entry).map_err(|e| tracing::error!("audit write failed: {e}")).is_ok(),
+        Some(log) => log
+            .append(entry)
+            .map_err(|e| tracing::error!("audit write failed: {e}"))
+            .is_ok(),
         None => true,
     }
 }
@@ -52,8 +59,18 @@ const WARNING: &str = "[agentleash warning: this content looks like a prompt inj
 
 /// Scans a tool result for injection signs. On a hit: taints the session, logs it, and prefixes a
 /// warning to the first text part. Returns true if `v` was modified.
-fn taint_result(v: &mut Value, tool: &str, state: &Arc<Mutex<SessionState>>, audit: &Option<AuditLog>) -> bool {
-    let Some(parts) = v.pointer_mut("/result/content").and_then(|c| c.as_array_mut()) else { return false };
+fn taint_result(
+    v: &mut Value,
+    tool: &str,
+    state: &Arc<Mutex<SessionState>>,
+    audit: &Option<AuditLog>,
+) -> bool {
+    let Some(parts) = v
+        .pointer_mut("/result/content")
+        .and_then(|c| c.as_array_mut())
+    else {
+        return false;
+    };
     let mut kinds: Vec<String> = Vec::new();
     for part in parts.iter() {
         if let Some(t) = part.get("text").and_then(|t| t.as_str()) {
@@ -69,8 +86,14 @@ fn taint_result(v: &mut Value, tool: &str, state: &Arc<Mutex<SessionState>>, aud
     }
     state.lock().unwrap().tainted = true;
     let body = v["result"].clone();
-    record(audit, AuditEntry::now("result", tool, "inject", "tainted", &body, &kinds.join(",")));
-    if let Some(parts) = v.pointer_mut("/result/content").and_then(|c| c.as_array_mut()) {
+    record(
+        audit,
+        AuditEntry::now("result", tool, "inject", "tainted", &body, &kinds.join(",")),
+    );
+    if let Some(parts) = v
+        .pointer_mut("/result/content")
+        .and_then(|c| c.as_array_mut())
+    {
         for part in parts.iter_mut() {
             if let Some(slot) = part.get_mut("text") {
                 if let Some(s) = slot.as_str() {
@@ -90,7 +113,10 @@ where
     R: AsyncBufRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
-    let (program, args) = cfg.server_cmd.split_first().ok_or_else(|| anyhow!("no server command given"))?;
+    let (program, args) = cfg
+        .server_cmd
+        .split_first()
+        .ok_or_else(|| anyhow!("no server command given"))?;
     let mut child = Command::new(program)
         .args(args)
         .envs(cfg.env.iter().map(|(k, v)| (k, v)))
@@ -100,7 +126,9 @@ where
         .kill_on_drop(true)
         .spawn()
         .with_context(|| format!("failed to start tool server `{program}`"))?;
-    let server_in: ServerIn = Arc::new(tokio::sync::Mutex::new(Some(child.stdin.take().context("server stdin")?)));
+    let server_in: ServerIn = Arc::new(tokio::sync::Mutex::new(Some(
+        child.stdin.take().context("server stdin")?,
+    )));
     let mut server_out = BufReader::new(child.stdout.take().context("server stdout")?);
 
     // Single writer to the client so both directions can send to it.
@@ -146,7 +174,14 @@ where
                             let key = id.to_string();
                             pending.lock().unwrap().remove(&key);
                             let tool = names.lock().unwrap().remove(&key);
-                            if scan_results && taint_result(&mut v, tool.as_deref().unwrap_or("?"), &state, &audit) {
+                            if scan_results
+                                && taint_result(
+                                    &mut v,
+                                    tool.as_deref().unwrap_or("?"),
+                                    &state,
+                                    &audit,
+                                )
+                            {
                                 text = v.to_string();
                             }
                         }
@@ -188,10 +223,15 @@ where
                 let (rule, verdict, reason) = match &decision {
                     Decision::Allow { rule } => (rule.clone(), "allow", String::new()),
                     Decision::Deny { rule, reason } => (rule.clone(), "deny", reason.clone()),
-                    Decision::Approve { rule, reason } => (rule.clone(), "needs_approval", reason.clone()),
+                    Decision::Approve { rule, reason } => {
+                        (rule.clone(), "needs_approval", reason.clone())
+                    }
                 };
                 // Fail closed: if the decision cannot be recorded, the call does not go through.
-                if !record(&audit, AuditEntry::now("call", &call.name, &rule, verdict, &call.arguments, &reason)) {
+                if !record(
+                    &audit,
+                    AuditEntry::now("call", &call.name, &rule, verdict, &call.arguments, &reason),
+                ) {
                     let _ = tx_c.send(mcp::blocked_response(&call.id, "audit log unavailable"));
                     continue;
                 }
@@ -202,7 +242,10 @@ where
                     }
                     "needs_approval" => {
                         let Some(queue) = approvals.clone() else {
-                            let _ = tx_c.send(mcp::blocked_response(&call.id, "approval required but no approval queue is configured"));
+                            let _ = tx_c.send(mcp::blocked_response(
+                                &call.id,
+                                "approval required but no approval queue is configured",
+                            ));
                             continue;
                         };
                         waiting.spawn(await_approval(
@@ -288,17 +331,30 @@ async fn await_approval(
         Verdict::Denied => ("denied", "denied by a human"),
         Verdict::TimedOut => ("timed_out", "approval timed out"),
     };
-    let logged = record(&audit, AuditEntry::now("approval", &call.name, &rule, label, &call.arguments, ""));
+    let logged = record(
+        &audit,
+        AuditEntry::now("approval", &call.name, &rule, label, &call.arguments, ""),
+    );
     if verdict != Verdict::Approved || !logged {
-        let why = if logged { block_reason } else { "audit log unavailable" };
+        let why = if logged {
+            block_reason
+        } else {
+            "audit log unavailable"
+        };
         let _ = tx.send(mcp::blocked_response(&call.id, why));
         return;
     }
     pending.lock().unwrap().insert(call.id.to_string());
-    names.lock().unwrap().insert(call.id.to_string(), call.name.clone());
+    names
+        .lock()
+        .unwrap()
+        .insert(call.id.to_string(), call.name.clone());
     if !send_to_server(&server_in, &raw).await {
         pending.lock().unwrap().remove(&call.id.to_string());
         names.lock().unwrap().remove(&call.id.to_string());
-        let _ = tx.send(mcp::error_response(&call.id, "tool server is not available"));
+        let _ = tx.send(mcp::error_response(
+            &call.id,
+            "tool server is not available",
+        ));
     }
 }

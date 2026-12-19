@@ -42,7 +42,9 @@ fn edited_line_fails_verify_with_line_number() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("audit.jsonl");
     three(&p);
-    let text = std::fs::read_to_string(&p).unwrap().replace("\"tool\":\"b\"", "\"tool\":\"EVIL\"");
+    let text = std::fs::read_to_string(&p)
+        .unwrap()
+        .replace("\"tool\":\"b\"", "\"tool\":\"EVIL\"");
     std::fs::write(&p, text).unwrap();
     let err = verify(&p).unwrap_err();
     assert_eq!(err.line, 2, "{err:?}");
@@ -54,7 +56,12 @@ fn deleted_middle_line_fails_verify() {
     let p = dir.path().join("audit.jsonl");
     three(&p);
     let text = std::fs::read_to_string(&p).unwrap();
-    let kept: Vec<&str> = text.lines().enumerate().filter(|(i, _)| *i != 1).map(|(_, l)| l).collect();
+    let kept: Vec<&str> = text
+        .lines()
+        .enumerate()
+        .filter(|(i, _)| *i != 1)
+        .map(|(_, l)| l)
+        .collect();
     std::fs::write(&p, kept.join("\n") + "\n").unwrap();
     assert_eq!(verify(&p).unwrap_err().line, 2);
 }
@@ -84,7 +91,8 @@ fn entry_never_contains_argument_text() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("audit.jsonl");
     let log = AuditLog::open(&p).unwrap();
-    log.append(entry("send_email", json!({"body": "SECRET123"}))).unwrap();
+    log.append(entry("send_email", json!({"body": "SECRET123"})))
+        .unwrap();
     let text = std::fs::read_to_string(&p).unwrap();
     assert!(!text.contains("SECRET123"));
     assert!(text.contains(&args_sha256(&json!({"body": "SECRET123"}))));

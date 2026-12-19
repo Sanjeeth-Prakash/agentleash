@@ -1,0 +1,12 @@
+# Demo policy: the agent may read mail; sending needs a human, only to acme.com,
+# and is blocked outright once the agent has read suspicious content.
+default = "deny"
+
+[tool.read_email]
+action = "allow"
+
+[tool.send_email]
+action = "approve"
+arg_allow = { to = ["*@acme.com"] }
+rate_limit_per_hour = 5
+when_tainted = "deny"
