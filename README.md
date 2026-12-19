@@ -68,6 +68,24 @@ flip the rules on and off and run it. It is a simulation of the policy rules, no
 | **Audit log** | Append-only JSON lines, hash-chained. `agentleash verify` finds edited, reordered or mid-file-deleted entries. Only SHA-256 hashes of arguments and results are stored, never the content. |
 | **Fail closed** | A bad policy, an unwritable audit log, an unanswered approval, or an unknown tool means the call is denied. |
 
+## Install
+
+Windows (PowerShell):
+
+```
+irm https://raw.githubusercontent.com/Sanjeeth-Prakash/agentleash/master/scripts/install.ps1 | iex
+```
+
+macOS and Linux:
+
+```
+curl -fsSL https://raw.githubusercontent.com/Sanjeeth-Prakash/agentleash/master/scripts/install.sh | sh
+```
+
+Both download the latest release, check its SHA-256 against `SHA256SUMS.txt`, and install the single
+`agentleash` program (no runtime needed). The Windows program is not code-signed yet, so SmartScreen may warn if
+you download the `.exe` by hand. You can also build it yourself: `cargo install --git https://github.com/Sanjeeth-Prakash/agentleash`.
+
 ## One-command setup
 
 ```

@@ -1,0 +1,55 @@
+name: release
+
+# Runs when you push a version tag such as v0.1.0. Builds on each system, runs the tests, and
+# publishes the programs plus SHA256SUMS.txt to a GitHub Release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, ext: zip }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, ext: tar.gz }
+          - { os: macos-latest, target: aarch64-apple-darwin, ext: tar.gz }
+          - { os: macos-13, target: x86_64-apple-darwin, ext: tar.gz }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: cargo test --locked
+      - name: Build
+        run: cargo build --release --locked
+      - name: Package (Windows)
+        if: matrix.ext == 'zip'
+        shell: pwsh
+        run: Compress-Archive -Path target/release/agentleash.exe,LICENSE,README.md -DestinationPath agentleash-${{ matrix.target }}.zip
+      - name: Package (Unix)
+        if: matrix.ext == 'tar.gz'
+        run: tar -czf agentleash-${{ matrix.target }}.tar.gz -C target/release agentleash -C ../.. LICENSE README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agentleash-${{ matrix.target }}
+          path: agentleash-${{ matrix.target }}.${{ matrix.ext }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum agentleash-* > SHA256SUMS.txt
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "agentleash $GITHUB_REF_NAME" --generate-notes
