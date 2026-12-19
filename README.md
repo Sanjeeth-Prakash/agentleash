@@ -2,6 +2,8 @@
 
 **Let your AI agent run. Keep the leash.**
 
+**Website and live demo: https://agentleash.pages.dev**
+
 agentleash is a small Rust gateway that sits between an AI agent and its tools (any
 [MCP](https://modelcontextprotocol.io) server over stdio). Every tool call and every tool result passes
 through it, so you decide what the agent may do, a human approves the risky steps, and everything is
