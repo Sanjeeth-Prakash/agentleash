@@ -13,7 +13,17 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Test
-        run: cargo test --locked
+        shell: bash
+        run: |
+          set +e
+          cargo test --locked --no-fail-fast 2>&1 | tee test-output.txt
+          status=${PIPESTATUS[0]}
+          if [ "$status" != "0" ]; then
+            # Show the failures as annotations so they are visible without opening the log.
+            grep -E "^error|FAILED|panicked at|failed$|exit code" test-output.txt | head -25 | while IFS= read -r l; do echo "::error::${l:0:300}"; done
+          fi
+          exit $status
