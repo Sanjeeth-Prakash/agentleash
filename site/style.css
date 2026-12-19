@@ -345,3 +345,14 @@ details p { padding: 0 24px 22px; color: var(--grey); }
 @keyframes ask-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.0); } 50% { box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.12); } }
 @media (prefers-reduced-motion: reduce) { .sb__ask { animation: none; } }
 .sb__btns .btn:disabled { opacity: 0.6; cursor: progress; }
+
+/* nav on one line, smaller logo */
+.logo__img { width: 24px; height: 24px; }
+.footer .logo__img { width: 36px; height: 36px; }
+.logo { white-space: nowrap; gap: 8px; font-size: 17px; }
+.nav__bar { gap: 20px; }
+.nav__links { gap: 18px; font-size: 15px; white-space: nowrap; flex-wrap: nowrap; }
+.nav__links a { white-space: nowrap; }
+.nav__bar .btn { white-space: nowrap; flex: none; }
+@media (max-width: 640px) { .nav__links { display: none; } .nav__bar { max-width: 360px; } }
+@media (max-width: 900px) { #mark3d { opacity: 0.36; } }

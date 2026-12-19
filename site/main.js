@@ -339,12 +339,11 @@
   let size = 0, t0 = performance.now(), running = false;
   const fit = () => { const r = cv.getBoundingClientRect(); size = Math.max(300, Math.round(r.width * dpr)); cv.width = size; cv.height = size; };
   const frame = (now) => {
-    const t = (now - t0) / 1000, y = reduce ? -0.5 : t * 0.52, p = -0.2 + (reduce ? 0 : 0.07 * Math.sin(t * 0.7));
+        const t = (now - t0) / 1000, y = t * (reduce ? 0.2 : 0.52), p = -0.2 + (reduce ? 0.02 : 0.07) * Math.sin(t * 0.7);
     ctx.clearRect(0, 0, size, size); AL3D.draw(ctx, size, size, { yaw: y, pitch: p, scale: 0.4 });
-    if (!reduce && running) requestAnimationFrame(frame);
+    if (running) requestAnimationFrame(frame);
   };
-  const start = () => { if (running || reduce) return; running = true; requestAnimationFrame(frame); };
-  fit(); window.addEventListener('resize', () => { fit(); if (reduce) frame(performance.now()); });
-  if (reduce) frame(performance.now());
-  else { const io = new IntersectionObserver(([e]) => { vis = e.isIntersecting; running = false; if (vis && !document.hidden) start(); }, { threshold: 0 }); let vis = true; io.observe(cv); start(); document.addEventListener('visibilitychange', () => { running = false; if (!document.hidden && vis) start(); }); }
+  const start = () => { if (running) return; running = true; requestAnimationFrame(frame); };
+  fit(); window.addEventListener('resize', fit);
+  { const io = new IntersectionObserver(([e]) => { vis = e.isIntersecting; running = false; if (vis && !document.hidden) start(); }, { threshold: 0 }); let vis = true; io.observe(cv); start(); document.addEventListener('visibilitychange', () => { running = false; if (!document.hidden && vis) start(); }); }
 })();
