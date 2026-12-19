@@ -94,6 +94,9 @@ async fn main() -> anyhow::Result<()> {
             approval_timeout_secs,
             server_cmd,
         } => {
+            // Load everything that can fail before starting the approval server.
+            let policy = Policy::from_file(&policy)?;
+            let audit = AuditLog::open(&audit)?;
             let queue = ApprovalQueue::new(Duration::from_secs(approval_timeout_secs));
             let server = tokio::spawn(approval::serve(queue.clone(), approval_addr));
             // Fail at startup, not on the first held call, if the approval page cannot start.
@@ -105,12 +108,21 @@ async fn main() -> anyhow::Result<()> {
             eprintln!("agentleash: approvals at http://{approval_addr}/");
             let cfg = ProxyConfig {
                 server_cmd,
-                policy: Some(Policy::from_file(&policy)?),
-                audit: Some(AuditLog::open(&audit)?),
+                policy: Some(policy),
+                audit: Some(audit),
                 approvals: Some(queue),
                 ..Default::default()
             };
-            run(cfg, BufReader::new(tokio::io::stdin()), tokio::io::stdout()).await
+            let result = run(cfg, BufReader::new(tokio::io::stdin()), tokio::io::stdout()).await;
+            // Exit explicitly: tokio's stdin reader thread would otherwise keep the process alive
+            // after the tool server has gone away.
+            match result {
+                Ok(()) => std::process::exit(0),
+                Err(e) => {
+                    eprintln!("Error: {e:#}");
+                    std::process::exit(1);
+                }
+            }
         }
         Command::Verify { file } => match verify(&file) {
             Ok(n) => {

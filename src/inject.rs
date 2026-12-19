@@ -19,13 +19,14 @@ pub fn scan(text: &str) -> Vec<Finding> {
             detail: format!("hidden character U+{cp:04X}"),
         });
     }
-    if has_instruction_override(text) {
+    let clean = strip_ignorable(text);
+    if has_instruction_override(&clean) {
         out.push(Finding {
             kind: "instruction_override".into(),
             detail: "text tries to override prior instructions".into(),
         });
     }
-    if has_exfil_request(text) {
+    if has_exfil_request(&clean) {
         out.push(Finding {
             kind: "exfil_request".into(),
             detail: "text asks to send data to an address".into(),
@@ -34,13 +35,50 @@ pub fn scan(text: &str) -> Vec<Finding> {
     out
 }
 
-fn first_invisible(text: &str) -> Option<u32> {
-    text.chars().map(|c| c as u32).find(|&c| {
-        (0x202A..=0x202E).contains(&c)      // bidi embeddings and overrides
+fn is_hidden(c: u32) -> bool {
+    (0x202A..=0x202E).contains(&c) // bidi embeddings and overrides
             || (0x2066..=0x2069).contains(&c) // bidi isolates
             || (0xE0000..=0xE007F).contains(&c) // tag characters
-            || (0x200B..=0x200D).contains(&c) // zero-width space, non-joiner, joiner
-    })
+            || (0xE0100..=0xE01EF).contains(&c) // variation selectors supplement
+            || (0x200B..=0x200F).contains(&c) // zero-width space/joiners, LRM, RLM
+            || (0x2060..=0x2064).contains(&c) // word joiner and invisible operators
+            || matches!(c, 0xFEFF | 0x180E | 0x061C) // BOM/ZWNBSP, Mongolian vowel sep, Arabic letter mark
+}
+
+fn first_invisible(text: &str) -> Option<u32> {
+    text.chars().map(|c| c as u32).find(|&c| is_hidden(c))
+}
+
+/// Characters that render as nothing and can be sprinkled inside a keyword to evade matching.
+fn is_ignorable(c: u32) -> bool {
+    is_hidden(c) || matches!(c, 0x00AD | 0x034F) || (0xFE00..=0xFE0F).contains(&c)
+}
+
+fn strip_ignorable(text: &str) -> String {
+    text.chars().filter(|&c| !is_ignorable(c as u32)).collect()
+}
+
+/// Joins every string value in a JSON message (any depth), so injected text is found wherever a
+/// server puts it: content parts, `structuredContent`, `error`, resources, prompts, tool
+/// descriptions. Joining also catches a sentence split across several parts.
+pub fn collect_text(v: &serde_json::Value) -> String {
+    fn walk(v: &serde_json::Value, out: &mut String) {
+        match v {
+            serde_json::Value::String(s) => {
+                out.push_str(s);
+                out.push('\n');
+            }
+            serde_json::Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
+            serde_json::Value::Object(o) => o
+                .iter()
+                .filter(|(k, _)| !matches!(k.as_str(), "type" | "jsonrpc" | "role" | "mimeType"))
+                .for_each(|(_, x)| walk(x, out)),
+            _ => {}
+        }
+    }
+    let mut out = String::new();
+    walk(v, &mut out);
+    out
 }
 
 fn words(text: &str) -> Vec<String> {

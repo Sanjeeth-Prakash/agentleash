@@ -96,6 +96,18 @@ when_tainted = "deny"               # replaces `action` once suspicious content 
 - **The approval page is local-only** (loopback bind, host check, and a required header against cross-site
   requests), but anyone with access to your machine's loopback interface can use it.
 - It does not read or judge the *meaning* of an approval: you still need to read what you approve.
+- **Batches are refused.** A JSON-RPC batch array could hide a `tools/call` from the policy, so it gets an
+  "invalid request" error. Every message the server receives is the gateway's re-serialised copy of what the
+  policy judged, and anything that names `tools/call` but is malformed or has duplicate JSON keys is refused.
+- **Approvals are re-checked.** If the session becomes tainted or a rate limit is hit while a call waits for a
+  human, the call is blocked even after approval. Only calls that actually go through use up a rate limit.
+- **`arg_allow` only checks the arguments you list.** An unlisted argument such as `bcc` is not constrained,
+  so list every argument that matters. `*` never matches whitespace, control characters, `, ; < > @`.
+- **Known limitations (documented, not fixed):** the audit hashes are unkeyed (someone who can rewrite the whole
+  file can forge a consistent chain, and a plain SHA-256 lets guesses about arguments be checked); approval ids
+  are sequential (the page is protected by a loopback bind, host check, `x-agentleash` header, origin check and
+  frame/CSP headers instead); the scanner does not catch paraphrases or look-alike letters.
+
 
 ## Development
 

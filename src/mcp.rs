@@ -45,12 +45,25 @@ pub fn blocked_response(id: &Value, reason: &str) -> String {
 
 /// A JSON-RPC protocol error for `id` (used when the tool server dies).
 pub fn error_response(id: &Value, message: &str) -> String {
+    error_with_code(id, -32000, message)
+}
+
+/// A JSON-RPC protocol error with an explicit code (-32700 parse error, -32600 invalid request).
+pub fn error_with_code(id: &Value, code: i64, message: &str) -> String {
     json!({
         "jsonrpc": "2.0",
         "id": id,
-        "error": { "code": -32000, "message": message }
+        "error": { "code": code, "message": message }
     })
     .to_string()
+}
+
+/// True if the message names a `tools/call` method in any spelling (case, whitespace). Used to refuse
+/// lookalikes that [`parse_tool_call`] rejects but a lenient server might still run.
+pub fn looks_like_tools_call(v: &Value) -> bool {
+    v.get("method")
+        .and_then(|m| m.as_str())
+        .is_some_and(|m| m.to_lowercase().contains("tools/call"))
 }
 
 #[cfg(test)]

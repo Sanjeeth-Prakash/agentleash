@@ -1,7 +1,7 @@
 //! TOML policy: which tool calls are allowed, denied, or need a human.
 
 use crate::mcp::ToolCall;
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -12,6 +12,17 @@ pub enum Action {
     Allow,
     Deny,
     Approve,
+}
+
+impl Action {
+    /// Higher means more permissive.
+    fn permissiveness(self) -> u8 {
+        match self {
+            Action::Deny => 0,
+            Action::Approve => 1,
+            Action::Allow => 2,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +37,7 @@ pub enum Decision {
 pub struct SessionState {
     /// Set once untrusted content that looks like a prompt injection has been read.
     pub tainted: bool,
-    /// Recent allowed-or-approvable calls, used for rate limits.
+    /// Calls that were let through, used for rate limits.
     pub calls: Vec<(String, Instant)>,
 }
 
@@ -59,6 +70,14 @@ fn default_deny() -> Action {
     Action::Deny
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    /// The call just arrived.
+    Initial,
+    /// A human approved it; everything is re-checked because the session may have changed meanwhile.
+    AfterApproval,
+}
+
 #[derive(Debug, Clone)]
 pub struct Policy {
     raw: RawPolicy,
@@ -67,6 +86,13 @@ pub struct Policy {
 impl Policy {
     pub fn from_toml(s: &str) -> Result<Policy> {
         let raw: RawPolicy = toml::from_str(s).context("invalid policy file")?;
+        for (name, rule) in &raw.tool {
+            if let Some(t) = rule.when_tainted {
+                if t.permissiveness() > rule.action.permissiveness() {
+                    bail!("tool.{name}: `when_tainted` may only make a rule stricter, not looser than `action`");
+                }
+            }
+        }
         Ok(Policy { raw })
     }
 
@@ -78,16 +104,26 @@ impl Policy {
 
     /// Decide what to do with one tool call. Unknown tools fall back to `default`.
     pub fn decide(&self, call: &ToolCall, state: &mut SessionState) -> Decision {
+        self.evaluate(call, state, Phase::Initial)
+    }
+
+    /// Re-checks a call a human has just approved (taint, arguments, rate limit) and records it
+    /// against the rate limit. Returns `Allow` or `Deny`.
+    pub fn finalize_approved(&self, call: &ToolCall, state: &mut SessionState) -> Decision {
+        self.evaluate(call, state, Phase::AfterApproval)
+    }
+
+    fn evaluate(&self, call: &ToolCall, state: &mut SessionState, phase: Phase) -> Decision {
         let Some(rule) = self.raw.tool.get(&call.name) else {
-            return match self.raw.default {
-                Action::Allow => Decision::Allow {
+            return match (self.raw.default, phase) {
+                (Action::Allow, _) | (Action::Approve, Phase::AfterApproval) => Decision::Allow {
                     rule: "default".into(),
                 },
-                Action::Approve => Decision::Approve {
+                (Action::Approve, Phase::Initial) => Decision::Approve {
                     rule: "default".into(),
                     reason: format!("no rule for tool `{}`", call.name),
                 },
-                Action::Deny => Decision::Deny {
+                (Action::Deny, _) => Decision::Deny {
                     rule: "default".into(),
                     reason: format!("no rule for tool `{}` and default is deny", call.name),
                 },
@@ -125,6 +161,9 @@ impl Policy {
             }
         }
 
+        // Only calls that actually go through count against the limit, so calls a human
+        // rejects do not use it up.
+        let goes_through = action == Action::Allow || phase == Phase::AfterApproval;
         if let Some(limit) = rule.rate_limit_per_hour {
             let now = Instant::now();
             let hour = Duration::from_secs(3600);
@@ -136,20 +175,36 @@ impl Policy {
                     reason: format!("rate limit of {limit} per hour reached"),
                 };
             }
-            state.calls.push((call.name.clone(), now));
+            if goes_through {
+                state.calls.push((call.name.clone(), now));
+            }
         }
 
-        match action {
-            Action::Allow => Decision::Allow { rule: id },
-            _ => Decision::Approve {
+        if goes_through {
+            Decision::Allow { rule: id }
+        } else {
+            Decision::Approve {
                 rule: id,
                 reason: "policy requires human approval".into(),
-            },
+            }
         }
     }
 }
 
-/// Case-insensitive match where `*` matches any run of characters.
+/// Characters a `*` wildcard refuses to swallow: whitespace, control characters (including
+/// newlines and NUL) and list separators, so `*@acme.com` cannot smuggle in a second recipient.
+fn star_ok(c: char) -> bool {
+    !(c.is_whitespace() || c.is_control() || matches!(c, ',' | ';' | '<' | '>' | '@'))
+}
+
+/// A literal `%0a` or `%0d` (URL-encoded line break) must not be swallowed either.
+fn encoded_newline_at(t: &[char], i: usize) -> bool {
+    t.get(i) == Some(&'%')
+        && t.get(i + 1) == Some(&'0')
+        && matches!(t.get(i + 2), Some('a') | Some('d'))
+}
+
+/// Case-insensitive match where `*` matches any run of ordinary characters.
 fn glob_match(pattern: &str, text: &str) -> bool {
     let p: Vec<char> = pattern.to_lowercase().chars().collect();
     let t: Vec<char> = text.to_lowercase().chars().collect();
@@ -164,6 +219,9 @@ fn glob_match(pattern: &str, text: &str) -> bool {
             pi += 1;
             ti += 1;
         } else if let Some(s) = star {
+            if !star_ok(t[mark]) || encoded_newline_at(&t, mark) {
+                return false;
+            }
             pi = s + 1;
             mark += 1;
             ti = mark;
@@ -189,5 +247,21 @@ mod tests {
         assert!(!glob_match("*@acme.com", "a@evil.com"));
         assert!(glob_match("*", ""));
         assert!(glob_match("a*b*c", "aXXbYYc"));
+    }
+
+    #[test]
+    fn star_does_not_swallow_separators() {
+        for bad in [
+            "evil@evil.io,bob@acme.com",
+            "evil@evil.io;bob@acme.com",
+            "evil@evil.io bob@acme.com",
+            "evil@evil.io\nbob@acme.com",
+            "x@y.z\r\nBcc: evil@evil.io\r\n@acme.com",
+            "a\0b@acme.com",
+            "Evil <evil@evil.io> <bob@acme.com",
+        ] {
+            assert!(!glob_match("*@acme.com", bad), "should not match: {bad:?}");
+        }
+        assert!(glob_match("/home/*", "/home/user/notes.txt"));
     }
 }

@@ -36,6 +36,7 @@ async fn setup(timeout_ms: u64) -> Setup {
         policy: Some(Policy::from_toml(POLICY).unwrap()),
         audit: Some(AuditLog::open(&dir.path().join("audit.jsonl")).unwrap()),
         approvals: Some(queue),
+        ..Default::default()
     };
     let gateway = tokio::spawn(run(cfg, gr, gw));
     Setup {

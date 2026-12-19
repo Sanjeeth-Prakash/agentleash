@@ -20,6 +20,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 
 pub const DEFAULT_ADDR: &str = "127.0.0.1:7878";
+/// Most calls that may wait for a human at once; further calls are denied.
+const MAX_WAITING: usize = 100;
 /// POST requests must carry this header. Browsers cannot add it cross-site without a CORS
 /// preflight, which this server never grants, so a random web page cannot approve calls.
 pub const CSRF_HEADER: &str = "x-agentleash";
@@ -64,6 +66,9 @@ impl ApprovalQueue {
     /// Holds `call` until a human decides, or until the timeout (which counts as a denial).
     pub async fn request(&self, call: &ToolCall, reason: &str) -> Verdict {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        if self.waiting.lock().unwrap().len() >= MAX_WAITING {
+            return Verdict::Denied; // a flooding agent cannot grow the queue without bound
+        }
         let (tx, rx) = oneshot::channel();
         let info = PendingInfo {
             id,
@@ -126,9 +131,49 @@ pub async fn serve_listener(queue: Arc<ApprovalQueue>, listener: TcpListener) ->
         .route("/api/pending", get(list_pending))
         .route("/api/decide/{id}", post(decide))
         .layer(middleware::from_fn(check_host))
+        .layer(middleware::from_fn(security_headers))
         .with_state(queue);
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+/// Stops other sites framing the page (clickjacking) and limits what the page itself may load.
+async fn security_headers(req: Request, next: Next) -> Response {
+    let mut resp = next.run(req).await;
+    let h = resp.headers_mut();
+    h.insert(
+        "x-frame-options",
+        axum::http::HeaderValue::from_static("DENY"),
+    );
+    h.insert(
+        "content-security-policy",
+        axum::http::HeaderValue::from_static(
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; \
+             connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        ),
+    );
+    h.insert(
+        "x-content-type-options",
+        axum::http::HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        "referrer-policy",
+        axum::http::HeaderValue::from_static("no-referrer"),
+    );
+    resp
+}
+
+fn origin_is_loopback(origin: &str) -> bool {
+    let rest = origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))
+        .unwrap_or("");
+    let host = if let Some(r) = rest.strip_prefix('[') {
+        r.split(']').next().unwrap_or("")
+    } else {
+        rest.split([':', '/']).next().unwrap_or("")
+    };
+    matches!(host, "127.0.0.1" | "localhost" | "::1")
 }
 
 /// Blocks DNS-rebinding: only requests addressed to a loopback host name are served.
@@ -165,6 +210,15 @@ async fn decide(
     headers: HeaderMap,
     Json(body): Json<DecideBody>,
 ) -> Response {
+    let foreign_origin = headers
+        .get("origin")
+        .is_some_and(|o| !o.to_str().is_ok_and(origin_is_loopback));
+    let cross_site = headers
+        .get("sec-fetch-site")
+        .is_some_and(|s| s.as_bytes() == b"cross-site");
+    if foreign_origin || cross_site {
+        return (StatusCode::FORBIDDEN, "cross-site request refused").into_response();
+    }
     if !headers.contains_key(CSRF_HEADER) {
         return (StatusCode::FORBIDDEN, "missing x-agentleash header").into_response();
     }

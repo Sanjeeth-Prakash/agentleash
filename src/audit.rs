@@ -184,6 +184,13 @@ pub fn verify(path: &Path) -> Result<usize, VerifyError> {
                 reason: "entry was modified: hash does not match".into(),
             });
         }
+        // Catches extra or reordered fields that the hash does not cover.
+        if serde_json::to_string(&parsed).map_or(true, |c| c != line.trim_end()) {
+            return Err(VerifyError {
+                line: n,
+                reason: "line has unexpected content (extra or reordered fields)".into(),
+            });
+        }
         prev = parsed.hash;
         count += 1;
     }
