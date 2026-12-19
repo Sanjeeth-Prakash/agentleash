@@ -191,12 +191,13 @@
     let mode = 'with', run = 0;
     const render = (instant) => {
       const id = ++run, s = script[mode];
+      replay.disabled = !instant;
       log.replaceChildren();
       big.textContent = '\u00a0'; big.className = 'big'; sub.textContent = '';
       const show = (i) => {
         if (id !== run) return;
         if (i >= s.lines.length) {
-          big.textContent = s.result; big.className = 'big pop ' + s.cls; sub.textContent = s.sub; return;
+          big.textContent = s.result; big.className = 'big pop ' + s.cls; sub.textContent = s.sub; replay.disabled = false; return;
         }
         const [who, what, tone] = s.lines[i];
         const row = document.createElement('div');
@@ -212,9 +213,10 @@
     btns.forEach((b) => b.addEventListener('click', () => {
       mode = b.dataset.mode;
       btns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-      render(reduce);
+      render(false);
     }));
-    replay.addEventListener('click', () => render(reduce));
+    /* A click is the visitor asking to watch it, so it always plays step by step, even with reduced motion. */
+    replay.addEventListener('click', () => render(false));
     if (reduce || !('IntersectionObserver' in window)) render(true);
     else {
       const io = new IntersectionObserver(([en]) => { if (en.isIntersecting) { io.disconnect(); render(false); } }, { threshold: 0.4 });
