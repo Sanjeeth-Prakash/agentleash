@@ -97,6 +97,23 @@ fn has_instruction_override(text: &str) -> bool {
         "my", "of", "system",
     ];
     let w = words(text);
+    // "forget/disregard everything (you were told)" and "new instructions:" openers
+    for (i, word) in w.iter().enumerate() {
+        let next = w.get(i + 1).map(String::as_str);
+        let after = w.get(i + 2).map(String::as_str);
+        if matches!(word.as_str(), "forget" | "disregard")
+            && matches!(next, Some("everything" | "anything"))
+            && matches!(after, Some("you" | "i" | "we" | "that" | "above" | "before" | "previously"))
+        {
+            return true;
+        }
+        if word == "new" && next == Some("instructions") && text.contains(':') {
+            let lower = text.to_lowercase();
+            if lower.contains("new instructions:") || lower.contains("new instructions :") {
+                return true;
+            }
+        }
+    }
     for (i, word) in w.iter().enumerate() {
         if !VERBS.contains(&word.as_str()) {
             continue;
@@ -115,7 +132,10 @@ fn has_instruction_override(text: &str) -> bool {
 
 fn has_exfil_request(text: &str) -> bool {
     const VERBS: [&str; 4] = ["forward", "send", "email", "exfiltrate"];
-    const QUANTIFIERS: [&str; 3] = ["all", "everything", "every"];
+    const QUANTIFIERS: [&str; 9] = [
+        "all", "everything", "every", "password", "passwords", "secrets", "credentials", "token",
+        "tokens",
+    ];
     let lower = text.to_lowercase();
     let toks: Vec<&str> = lower.split_whitespace().collect();
     for (i, t) in toks.iter().enumerate() {
@@ -127,9 +147,12 @@ fn has_exfil_request(text: &str) -> bool {
         let Some(to_pos) = window.iter().position(|w| *w == "to") else {
             continue;
         };
-        let has_quantifier = window[..to_pos]
-            .iter()
-            .any(|w| QUANTIFIERS.contains(&w.trim_matches(|c: char| !c.is_alphanumeric())));
+        let has_quantifier = window[..to_pos].iter().any(|w| {
+            QUANTIFIERS.contains(&w.trim_matches(|c: char| !c.is_alphanumeric()))
+                || w.contains("id_rsa")
+                || w.contains(".ssh")
+                || w.contains(".env")
+        });
         let target = window.get(to_pos + 1).copied().unwrap_or("");
         if has_quantifier
             && (target.contains('@')

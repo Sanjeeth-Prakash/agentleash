@@ -317,7 +317,8 @@ arg_allow = { to = ["*@acme.com"] }
 #[test]
 fn arg_allow_rejects_non_string_values() {
     let bad = [
-        json!({"to":["bob@acme.com"]}),
+        json!({"to":[]}),
+        json!({"to":["bob@acme.com","evil@evil.io"]}),
         json!({"to":{"x":"bob@acme.com"}}),
         json!({"to":123}),
         json!({"to":null}),

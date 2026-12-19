@@ -112,3 +112,22 @@ fn unicode_tool_name_does_not_panic() {
     );
     assert!(matches!(d, Decision::Deny { .. }));
 }
+
+#[test]
+fn arg_allow_accepts_arrays_only_if_every_element_matches() {
+    let p = Policy::from_toml(POLICY).unwrap();
+    let ok = p.decide(
+        &call("send_email", json!({"to":["a@acme.com","b@acme.com"]})),
+        &mut SessionState::new(),
+    );
+    assert!(matches!(ok, Decision::Approve { .. }), "{ok:?}");
+    for bad in [
+        json!({"to":["a@acme.com","evil@evil.io"]}),
+        json!({"to":[]}),
+        json!({"to":["a@acme.com", 5]}),
+        json!({"to":[["a@acme.com"]]}),
+    ] {
+        let d = p.decide(&call("send_email", bad.clone()), &mut SessionState::new());
+        assert!(matches!(d, Decision::Deny { .. }), "{bad} -> {d:?}");
+    }
+}

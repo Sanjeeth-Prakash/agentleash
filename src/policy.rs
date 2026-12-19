@@ -3,6 +3,7 @@
 use crate::mcp::ToolCall;
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
+use serde_json::Value;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -148,11 +149,19 @@ impl Policy {
         }
 
         for (arg, patterns) in &rule.arg_allow {
-            let ok = call
-                .arguments
-                .get(arg)
-                .and_then(|v| v.as_str())
-                .is_some_and(|val| patterns.iter().any(|p| glob_match(p, val)));
+            let ok = call.arguments.get(arg).is_some_and(|v| match v {
+                Value::String(val) => patterns.iter().any(|p| glob_match(p, val)),
+                // A list (for example several recipients or paths) passes only if it is not
+                // empty and every element is a string matching a pattern.
+                Value::Array(items) => {
+                    !items.is_empty()
+                        && items.iter().all(|it| {
+                            it.as_str()
+                                .is_some_and(|val| patterns.iter().any(|p| glob_match(p, val)))
+                        })
+                }
+                _ => false,
+            });
             if !ok {
                 return Decision::Deny {
                     rule: id,
@@ -204,10 +213,44 @@ fn encoded_newline_at(t: &[char], i: usize) -> bool {
         && matches!(t.get(i + 2), Some('a') | Some('d'))
 }
 
+/// True for a path segment that means "go up": two or more dots, nothing else (spaces and extra
+/// dots are included because Windows trims them, so `.. ` and `...` reach the parent too).
+fn is_parent_segment(seg: &str) -> bool {
+    seg.chars().all(|c| c == '.' || c == ' ')
+        && seg.chars().filter(|&c| c == '.').count() >= 2
+}
+
+/// A path value that tries to climb out of the folder a pattern names.
+fn path_escapes(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    // percent-encoded dots and slashes: a server may decode them later, so never trust them
+    if lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c") {
+        return true;
+    }
+    lower.split(['/', '\\']).any(is_parent_segment)
+}
+
 /// Case-insensitive match where `*` matches any run of ordinary characters.
+///
+/// A pattern containing `/` or `\` is a path pattern: `/` and `\` are interchangeable, any
+/// `..` segment in the value makes it fail, and `*` may swallow spaces and `@` (real file names
+/// have them). Other patterns (such as email addresses) are strict: `*` never swallows
+/// whitespace, `@` or list separators.
 fn glob_match(pattern: &str, text: &str) -> bool {
-    let p: Vec<char> = pattern.to_lowercase().chars().collect();
-    let t: Vec<char> = text.to_lowercase().chars().collect();
+    let path_mode = pattern.contains('/') || pattern.contains('\\');
+    let norm = |s: &str| {
+        let l = s.to_lowercase();
+        if path_mode {
+            l.replace('\\', "/")
+        } else {
+            l
+        }
+    };
+    if path_mode && path_escapes(text) {
+        return false;
+    }
+    let p: Vec<char> = norm(pattern).chars().collect();
+    let t: Vec<char> = norm(text).chars().collect();
     let (mut pi, mut ti) = (0usize, 0usize);
     let (mut star, mut mark) = (None::<usize>, 0usize);
     while ti < t.len() {
@@ -219,7 +262,12 @@ fn glob_match(pattern: &str, text: &str) -> bool {
             pi += 1;
             ti += 1;
         } else if let Some(s) = star {
-            if !star_ok(t[mark]) || encoded_newline_at(&t, mark) {
+            let ok = if path_mode {
+                !t[mark].is_control()
+            } else {
+                star_ok(t[mark])
+            };
+            if !ok || encoded_newline_at(&t, mark) {
                 return false;
             }
             pi = s + 1;
@@ -263,5 +311,39 @@ mod tests {
             assert!(!glob_match("*@acme.com", bad), "should not match: {bad:?}");
         }
         assert!(glob_match("/home/*", "/home/user/notes.txt"));
+    }
+
+    #[test]
+    fn path_patterns_reject_parent_segments() {
+        let pat = r"C:\work\pub\*";
+        assert!(glob_match(pat, r"C:\work\pub\a.txt"));
+        for bad in [
+            r"C:\work\pub\..\priv\secret.txt",
+            "C:/work/pub/../priv/secret.txt",
+            r"C:\work\pub\sub\..\..\priv\x",
+            r"C:\WORK\PUB\..\priv\x",
+            r"C:\work\pub\.. \priv\x",
+            r"C:\work\pub\..\",
+            r"C:\work\pub\%2e%2e\priv\x",
+            r"C:\work\pub\..%2fpriv",
+        ] {
+            assert!(!glob_match(pat, bad), "should not match: {bad:?}");
+        }
+        // a file merely named with dots is fine
+        assert!(glob_match(pat, r"C:\work\pub\a..b.txt"));
+        // `...` is treated as traversal too: Windows trims trailing dots from a path segment
+        assert!(!glob_match(pat, r"C:\work\pub\...\x"));
+    }
+
+    #[test]
+    fn path_patterns_allow_spaces_at_signs_and_either_slash() {
+        let pat = r"C:\work\pub\*";
+        assert!(glob_match(pat, r"C:\work\pub\has space.txt"));
+        assert!(glob_match(pat, r"C:\work\pub\a@b.txt"));
+        assert!(glob_match(pat, "C:/work/pub/a.txt"));
+        assert!(!glob_match(pat, "C:\\work\\pub\\a\nb"));
+        assert!(!glob_match(pat, "C:\\work\\pub\\a\0b"));
+        assert!(!glob_match(pat, r"C:\work\pubx\a.txt"));
+        assert!(!glob_match("/home/*", "/home/user/%0anotes"));
     }
 }

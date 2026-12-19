@@ -38,6 +38,8 @@ pub struct ProxyConfig {
 
 type Pending = Arc<Mutex<HashSet<String>>>;
 /// Request id -> tool name, so results can be logged against the tool that produced them.
+/// Calls waiting for a human, by request id: sending on the channel withdraws the call.
+type Held = Arc<Mutex<HashMap<String, tokio::sync::oneshot::Sender<()>>>>;
 type Names = Arc<Mutex<HashMap<String, String>>>;
 /// The tool server's stdin, shared so approved calls can be forwarded later. `None` once closed.
 type ServerIn = Arc<tokio::sync::Mutex<Option<ChildStdin>>>;
@@ -48,6 +50,7 @@ struct Ctx {
     tx: mpsc::UnboundedSender<String>,
     pending: Pending,
     names: Names,
+    held: Held,
     server_in: ServerIn,
     audit: Option<AuditLog>,
     state: Arc<Mutex<SessionState>>,
@@ -134,6 +137,12 @@ fn taint_message(
                 }
             }
         }
+        // No text part to prefix (for example only a resource link): add one, so the agent is
+        // still warned.
+        if !modified {
+            parts.insert(0, serde_json::json!({"type": "text", "text": WARNING.trim_end()}));
+            modified = true;
+        }
     }
     modified
 }
@@ -148,7 +157,16 @@ where
         .server_cmd
         .split_first()
         .ok_or_else(|| anyhow!("no server command given"))?;
-    let mut child = Command::new(program)
+    #[cfg(windows)]
+    let resolved = std::env::var("PATH")
+        .ok()
+        .and_then(|p| resolve_with_extensions(program, &p));
+    #[cfg(not(windows))]
+    let resolved: Option<std::path::PathBuf> = None;
+    let program_path: &std::ffi::OsStr = resolved
+        .as_deref()
+        .map_or(std::ffi::OsStr::new(program), |p| p.as_os_str());
+    let mut child = Command::new(program_path)
         .args(args)
         .envs(cfg.env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::piped())
@@ -157,6 +175,11 @@ where
         .kill_on_drop(true)
         .spawn()
         .with_context(|| format!("failed to start tool server `{program}`"))?;
+    // Dropped when `run` returns; on Windows that also ends anything the server started.
+    #[cfg(windows)]
+    let _job = child
+        .raw_handle()
+        .and_then(crate::jobobject::KillOnClose::adopt);
     let server_in: ServerIn = Arc::new(tokio::sync::Mutex::new(Some(
         child.stdin.take().context("server stdin")?,
     )));
@@ -179,6 +202,7 @@ where
         tx: tx.clone(),
         pending: Arc::new(Mutex::new(HashSet::new())),
         names: Arc::new(Mutex::new(HashMap::new())),
+        held: Arc::new(Mutex::new(HashMap::new())),
         server_in: server_in.clone(),
         audit: cfg.audit.clone(),
         state: Arc::new(Mutex::new(SessionState::new())),
@@ -321,6 +345,11 @@ where
                                     ));
                                     continue;
                                 };
+                                let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
+                                ctx.held
+                                    .lock()
+                                    .unwrap()
+                                    .insert(call.id.to_string(), cancel_tx);
                                 waiting.spawn(await_approval(
                                     ctx.clone(),
                                     queue,
@@ -328,6 +357,7 @@ where
                                     rule,
                                     reason,
                                     forward,
+                                    cancel_rx,
                                 ));
                                 continue;
                             }
@@ -357,6 +387,15 @@ where
                             ));
                         }
                         continue;
+                    }
+                }
+                // The agent withdrew a request: if it is still waiting for a human, drop it from
+                // the queue so approving it later cannot run it.
+                if v.get("method").and_then(|m| m.as_str()) == Some("notifications/cancelled") {
+                    if let Some(rid) = v.pointer("/params/requestId") {
+                        if let Some(tx) = ctx.held.lock().unwrap().remove(&rid.to_string()) {
+                            let _ = tx.send(());
+                        }
                     }
                 }
                 if v.get("method").is_some() {
@@ -483,8 +522,20 @@ async fn await_approval(
     rule: String,
     reason: String,
     raw: String,
+    cancel: tokio::sync::oneshot::Receiver<()>,
 ) {
-    let verdict = queue.request(&call, &reason).await;
+    let key = call.id.to_string();
+    let verdict = tokio::select! {
+        v = queue.request(&call, &reason) => v,
+        _ = cancel => {
+            record(
+                &ctx.audit,
+                AuditEntry::now("approval", &call.name, &rule, "cancelled", &call.arguments, "cancelled by the agent while waiting"),
+            );
+            return;
+        }
+    };
+    ctx.held.lock().unwrap().remove(&key);
     let (mut label, mut block_reason) = match verdict {
         Verdict::Approved => ("approved", String::new()),
         Verdict::Denied => ("denied", "denied by a human".to_string()),
@@ -533,4 +584,31 @@ async fn await_approval(
             "tool server is not available",
         ));
     }
+}
+
+/// Finds `program` the way a Windows shell would: tries `.exe`, `.com`, `.cmd` and `.bat` in each
+/// directory of `path_var` (and the current directory when `program` names a path). Rust's own
+/// lookup only adds `.exe`, so `npx` (really `npx.cmd`) would not start without this.
+pub fn resolve_with_extensions(program: &str, path_var: &str) -> Option<std::path::PathBuf> {
+    use std::path::{Path, PathBuf};
+    const EXTS: [&str; 4] = ["exe", "com", "cmd", "bat"];
+    let p = Path::new(program);
+    if p.extension().is_some() {
+        return None; // already has an extension: leave it alone
+    }
+    let try_dir = |dir: &Path| -> Option<PathBuf> {
+        EXTS.iter().find_map(|e| {
+            let cand = dir.join(format!("{program}.{e}"));
+            cand.is_file().then_some(cand)
+        })
+    };
+    if program.contains(['/', '\\']) {
+        let parent = p.parent().unwrap_or(Path::new("."));
+        let name = p.file_name()?.to_string_lossy().into_owned();
+        return EXTS.iter().find_map(|e| {
+            let cand = parent.join(format!("{name}.{e}"));
+            cand.is_file().then_some(cand)
+        });
+    }
+    std::env::split_paths(path_var).find_map(|d| try_dir(&d))
 }

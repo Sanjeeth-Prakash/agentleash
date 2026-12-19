@@ -44,7 +44,9 @@ async fn audit_endpoint_returns_newest_first_and_verify_status() {
     assert_eq!(v["verify"]["ok"], true);
     assert_eq!(v["verify"]["count"], 2);
 
-    // Tampering shows up in the dashboard data.
+    // Tampering shows up in the dashboard data (the writer must be closed first: while agentleash
+    // is running, Windows refuses edits to its audit file).
+    drop(log);
     let text = std::fs::read_to_string(&path)
         .unwrap()
         .replace("\"first\"", "\"EVIL\"");

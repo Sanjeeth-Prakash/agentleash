@@ -141,7 +141,17 @@ when_tainted = "deny"               # replaces `action` once suspicious content 
 - **Approvals are re-checked.** If the session becomes tainted or a rate limit is hit while a call waits for a
   human, the call is blocked even after approval. Only calls that actually go through use up a rate limit.
 - **`arg_allow` only checks the arguments you list.** An unlisted argument such as `bcc` is not constrained,
-  so list every argument that matters. `*` never matches whitespace, control characters, `, ; < > @`.
+  so list every argument that matters. In patterns like email addresses, `*` never matches whitespace,
+  control characters, `, ; < > @`.
+- **Path rules are checked on the text, not on the disk.** If a pattern contains `/` or `\\` it is a path
+  pattern: both slash kinds are treated the same, any `..` segment (also `.. `, `...` and `%2e`, `%2f`,
+  `%5c` encodings) makes the value fail, and `*` may match spaces and `@`. It does not follow symlinks or
+  resolve short names, so keep the tool server's own allowed folders as narrow as the policy. A list argument
+  (such as several paths or recipients) passes only if every element matches.
+- **Taint and rate limits last for one agentleash process.** Reconnecting starts a fresh session. A phrase
+  split across two separate results, or hidden in base64, is not caught by the scanner.
+- **One audit file per agentleash.** A second instance on the same file is refused at startup. On Windows the
+  server is tied to agentleash with a job object, so force-killing agentleash also ends it.
 - **Known limitations (documented, not fixed):** the audit hashes are unkeyed (someone who can rewrite the whole
   file can forge a consistent chain, and a plain SHA-256 lets guesses about arguments be checked); approval ids
   are sequential (the page is protected by a loopback bind, host check, `x-agentleash` header, origin check and

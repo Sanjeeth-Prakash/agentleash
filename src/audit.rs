@@ -121,11 +121,32 @@ impl AuditLog {
                 last_hash = parsed.hash;
             }
         }
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-            .with_context(|| format!("cannot open audit log {}", path.display()))?;
+        let mut opts = OpenOptions::new();
+        opts.create(true).append(true);
+        // Two writers on one file would each keep their own last hash and break the chain, so the
+        // file is claimed exclusively for writing. Readers (verify, the dashboard) are still fine.
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            opts.share_mode(1); // FILE_SHARE_READ only
+        }
+        let file = opts.open(path).map_err(|e| {
+            if e.raw_os_error() == Some(32) {
+                anyhow::anyhow!(
+                    "audit log {} is already in use by another agentleash; give each one its own --audit file",
+                    path.display()
+                )
+            } else {
+                anyhow::Error::new(e).context(format!("cannot open audit log {}", path.display()))
+            }
+        })?;
+        #[cfg(unix)]
+        file.try_lock().map_err(|_| {
+            anyhow::anyhow!(
+                "audit log {} is already in use by another agentleash; give each one its own --audit file",
+                path.display()
+            )
+        })?;
         Ok(AuditLog {
             inner: Arc::new(Mutex::new(Inner { file, last_hash })),
         })

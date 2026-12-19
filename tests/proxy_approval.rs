@@ -146,3 +146,41 @@ async fn client_leaving_while_call_waits_shuts_down_promptly() {
         "gateway should not hang waiting for approval after the client left"
     );
 }
+
+#[tokio::test]
+async fn cancelled_call_leaves_the_queue_and_never_runs() {
+    let mut s = setup(60_000).await;
+    s.client.send(send_email(7)).await;
+    let id = wait_pending(s.addr).await;
+    s.client
+        .send(json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}))
+        .await;
+    // The held call disappears from the queue.
+    let mut gone = false;
+    for _ in 0..100 {
+        let (_, body) = http_request(s.addr, "GET", "/api/pending", None, &[])
+            .await
+            .unwrap();
+        let v: Vec<Value> = serde_json::from_str(&body).unwrap();
+        if v.is_empty() {
+            gone = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(gone, "cancelled call still pending");
+    // Approving it now does nothing.
+    let (status, _) = http_request(
+        s.addr,
+        "POST",
+        &format!("/api/decide/{id}"),
+        Some(r#"{"approve":true}"#),
+        &[(CSRF_HEADER, "1")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(status, 404);
+    drop(s.client);
+    s.gateway.await.unwrap().unwrap();
+    assert!(!s.calls_log.exists(), "cancelled call reached the server");
+}

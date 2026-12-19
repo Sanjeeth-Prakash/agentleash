@@ -3,6 +3,8 @@
 pub mod approval;
 pub mod audit;
 pub mod inject;
+#[cfg(windows)]
+pub mod jobobject;
 pub mod mcp;
 pub mod policy;
 pub mod proxy;

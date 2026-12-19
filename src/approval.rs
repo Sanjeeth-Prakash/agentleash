@@ -55,6 +55,17 @@ pub struct ApprovalQueue {
     waiting: Mutex<HashMap<u64, Waiting>>,
 }
 
+struct RemoveOnDrop<'a> {
+    queue: &'a ApprovalQueue,
+    id: u64,
+}
+
+impl Drop for RemoveOnDrop<'_> {
+    fn drop(&mut self) {
+        self.queue.waiting.lock().unwrap().remove(&self.id);
+    }
+}
+
 impl ApprovalQueue {
     pub fn new(timeout: Duration) -> Arc<ApprovalQueue> {
         Arc::new(ApprovalQueue {
@@ -81,13 +92,13 @@ impl ApprovalQueue {
             .lock()
             .unwrap()
             .insert(id, Waiting { info, tx });
+        // If this future is dropped (the agent cancelled the call), the entry must leave the
+        // queue so nobody can approve a call that is no longer wanted.
+        let _guard = RemoveOnDrop { queue: self, id };
         match tokio::time::timeout(self.timeout, rx).await {
             Ok(Ok(true)) => Verdict::Approved,
             Ok(_) => Verdict::Denied,
-            Err(_) => {
-                self.waiting.lock().unwrap().remove(&id);
-                Verdict::TimedOut
-            }
+            Err(_) => Verdict::TimedOut,
         }
     }
 

@@ -97,3 +97,19 @@ fn entry_never_contains_argument_text() {
     assert!(!text.contains("SECRET123"));
     assert!(text.contains(&args_sha256(&json!({"body": "SECRET123"}))));
 }
+
+#[test]
+fn a_second_writer_on_the_same_file_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.jsonl");
+    let first = AuditLog::open(&path).unwrap();
+    let err = AuditLog::open(&path).unwrap_err().to_string();
+    assert!(err.contains("already in use"), "{err}");
+    // Reading while the writer is open still works.
+    first
+        .append(AuditEntry::now("call", "t", "r", "allow", &serde_json::json!({}), ""))
+        .unwrap();
+    assert_eq!(agentleash::audit::verify(&path).unwrap(), 1);
+    drop(first);
+    AuditLog::open(&path).unwrap();
+}
