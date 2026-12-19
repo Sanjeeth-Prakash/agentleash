@@ -272,7 +272,7 @@
       b.addEventListener('click', () => { if (busy) return; on[s.id] = !on[s.id]; resetOut(); drawStatic(); }); box.append(b);
     }
     $('sb-toml').textContent = toml();
-    $('sb-run').disabled = busy;
+    $('sb-run').disabled = busy; $('sb-run').textContent = busy ? 'Running…' : 'Run';
   }
   function resetOut() {
     run++; busy = false; if (waiting) { waiting(false); waiting = null; }
@@ -282,12 +282,13 @@
   function line(who, text, cls) { const l = el('div', 'line' + (cls ? ' ' + cls : '')); l.append(el('span', 'who', who), document.createTextNode(text)); $('sb-log').append(l); }
   function ask(text) {
     $('sb-ask-text').textContent = text; $('sb-ask').hidden = false; $('sb-yes').focus({ preventScroll: true });
+    $('sb-ask').scrollIntoView({ block: 'center', behavior: 'smooth' }); $('sb-detail').textContent = 'Waiting for you: press Approve or Deny.';
     return new Promise((res) => { waiting = (v) => { waiting = null; $('sb-ask').hidden = true; res(v); }; });
   }
   const callText = (c) => c.tool + (c.to ? ' to ' + c.to : '');
 
   async function go() {
-    if (busy) return; resetOut(); const my = run; busy = true; drawStatic(); $('sb-log').replaceChildren();
+    if (busy) return; resetOut(); const my = run; busy = true; drawStatic(); $('sb-log').replaceChildren(); { const r = $('sb-log').getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) $('sb-log').scrollIntoView({ block: 'center', behavior: 'smooth' }); }
     const sent = []; let tainted = false, count = 0; const step = 520;
     for (const c of SCEN[scen].steps) {
       if (my !== run) return;
