@@ -70,6 +70,17 @@ put the original command after `--`:
 } } }
 ```
 
+## Dashboard
+
+`agentleash run` also serves a local dashboard at **http://127.0.0.1:7878/** (change it with `--approval-addr`):
+
+- **Approvals**: calls waiting for you, with the exact arguments, and Approve / Deny buttons.
+- **Activity**: every decision, filterable, plus a live "chain intact / broken" check of the audit log.
+- **Policy**: the rules currently in force (read-only).
+
+Try it with fake data: `demo/gui_demo.sh`, then open the address above. The page's colours, fonts and
+spacing all live in one `:root` block at the top of `src/dashboard.html`.
+
 ### Policy reference
 
 ```toml

@@ -95,10 +95,21 @@ async fn main() -> anyhow::Result<()> {
             server_cmd,
         } => {
             // Load everything that can fail before starting the approval server.
+            let policy_path = policy.clone();
+            let audit_path = audit.clone();
             let policy = Policy::from_file(&policy)?;
             let audit = AuditLog::open(&audit)?;
             let queue = ApprovalQueue::new(Duration::from_secs(approval_timeout_secs));
-            let server = tokio::spawn(approval::serve(queue.clone(), approval_addr));
+            let info = approval::DashboardInfo {
+                audit_path: Some(audit_path.clone()),
+                policy_path: Some(policy_path.clone()),
+                timeout_secs: approval_timeout_secs,
+            };
+            let server = tokio::spawn(approval::serve_with_info(
+                queue.clone(),
+                approval_addr,
+                info,
+            ));
             // Fail at startup, not on the first held call, if the approval page cannot start.
             tokio::time::sleep(Duration::from_millis(100)).await;
             if server.is_finished() {

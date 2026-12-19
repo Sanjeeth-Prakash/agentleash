@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agentleash</title>
+<style>
+/* ---------- Design tokens: restyle the whole dashboard by editing only this block ---------- */
+:root {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --sidebar-w: 232px;
+
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f0f2f5;
+  --border: #e3e6eb;
+  --text: #14171c;
+  --text-dim: #5d6673;
+  --accent: #4f46e5;
+  --accent-contrast: #ffffff;
+  --ok: #15803d;      --ok-bg: #e6f6ec;
+  --bad: #b42318;     --bad-bg: #fdecea;
+  --warn: #a15c07;    --warn-bg: #fdf3dc;
+  --taint: #7e22ce;   --taint-bg: #f3e8ff;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1116; --surface: #161a21; --surface-2: #1d222b; --border: #2a303b;
+    --text: #e9ecf1; --text-dim: #98a2b3; --accent: #818cf8; --accent-contrast: #0e1116;
+    --ok: #4ade80; --ok-bg: #12301f; --bad: #f87171; --bad-bg: #3a1716;
+    --warn: #fbbf24; --warn-bg: #36290a; --taint: #c084fc; --taint-bg: #2b1a3d;
+    --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1116; --surface: #161a21; --surface-2: #1d222b; --border: #2a303b;
+  --text: #e9ecf1; --text-dim: #98a2b3; --accent: #818cf8; --accent-contrast: #0e1116;
+  --ok: #4ade80; --ok-bg: #12301f; --bad: #f87171; --bad-bg: #3a1716;
+  --warn: #fbbf24; --warn-bg: #36290a; --taint: #c084fc; --taint-bg: #2b1a3d;
+  --shadow: none;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font-family: var(--font-sans); background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.5; }
+button { font: inherit; cursor: pointer; }
+
+.app { display: grid; grid-template-columns: var(--sidebar-w) 1fr; min-height: 100%; }
+.sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 18px; font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+.brand-mark { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); color: var(--accent-contrast); display: grid; place-items: center; font-size: 15px; }
+.nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 9px 12px; border: 0; background: none; color: var(--text-dim); border-radius: var(--radius-sm); text-align: left; font-weight: 500; }
+.nav:hover { background: var(--surface-2); color: var(--text); }
+.nav[aria-current="page"] { background: var(--surface-2); color: var(--text); }
+.badge { min-width: 22px; padding: 0 7px; border-radius: 999px; background: var(--accent); color: var(--accent-contrast); font-size: 12px; font-weight: 700; text-align: center; }
+.badge[hidden] { display: none; }
+.side-foot { margin-top: auto; padding: 10px; color: var(--text-dim); font-size: 13px; display: flex; flex-direction: column; gap: 10px; }
+.live { display: inline-flex; align-items: center; gap: 8px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.dot.off { background: var(--bad); }
+.theme { align-self: flex-start; border: 1px solid var(--border); background: var(--surface); color: var(--text-dim); border-radius: var(--radius-sm); padding: 5px 10px; font-size: 13px; }
+
+.main { padding: 32px clamp(18px, 4vw, 48px); max-width: 1100px; width: 100%; }
+h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: -.02em; }
+.sub { margin: 0 0 24px; color: var(--text-dim); }
+.view[hidden] { display: none; }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; margin-bottom: 14px; }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tool { font-family: var(--font-mono); font-weight: 700; font-size: 16px; }
+.reason { color: var(--text-dim); font-size: 14px; }
+pre { margin: 12px 0; padding: 12px 14px; background: var(--surface-2); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 13px; overflow: auto; white-space: pre-wrap; word-break: break-word; max-height: 320px; }
+.actions { display: flex; gap: 10px; }
+.btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: var(--radius-sm); padding: 8px 18px; font-weight: 600; }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); color: var(--accent-contrast); border-color: transparent; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.danger { color: var(--bad); }
+
+.empty { text-align: center; color: var(--text-dim); padding: 56px 20px; }
+.empty .big { font-size: 30px; margin-bottom: 6px; }
+
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--border); background: var(--surface); color: var(--text-dim); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-contrast); border-color: transparent; }
+.verify { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; }
+.verify.ok { background: var(--ok-bg); color: var(--ok); }
+.verify.bad { background: var(--bad-bg); color: var(--bad); }
+
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; box-shadow: var(--shadow); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); padding: 11px 14px; border-bottom: 1px solid var(--border); background: var(--surface-2); position: sticky; top: 0; }
+td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td.mono { font-family: var(--font-mono); font-size: 13px; }
+td.dim { color: var(--text-dim); }
+td.time { white-space: nowrap; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.taint { background: var(--taint-bg); color: var(--taint); }
+
+.path { font-family: var(--font-mono); font-size: 13px; color: var(--text-dim); margin-bottom: 10px; word-break: break-all; }
+.toast { position: fixed; bottom: 22px; right: 22px; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: var(--radius-sm); font-weight: 600; opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; }
+.toast.show { opacity: 1; transform: none; }
+
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; }
+  .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; padding: 12px; }
+  .brand { padding: 4px 8px; }
+  .side-foot { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">⛓</span><span>agentleash</span></div>
+    <button class="nav" data-view="approvals" aria-current="page"><span>Approvals</span><span class="badge" id="badge" hidden>0</span></button>
+    <button class="nav" data-view="activity"><span>Activity</span></button>
+    <button class="nav" data-view="policy"><span>Policy</span></button>
+    <div class="side-foot">
+      <span class="live"><span class="dot" id="dot"></span><span id="live-text">Connecting…</span></span>
+      <span id="version"></span>
+      <button class="theme" id="theme" type="button">Theme: auto</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <section class="view" id="view-approvals">
+      <h1>Approvals</h1>
+      <p class="sub">Tool calls your policy holds until you decide. Unanswered calls are denied after the timeout.</p>
+      <div id="pending"></div>
+    </section>
+
+    <section class="view" id="view-activity" hidden>
+      <h1>Activity</h1>
+      <p class="sub">Every decision the gateway made, newest first.</p>
+      <div class="toolbar">
+        <div class="chips" id="chips"></div>
+        <span class="verify" id="verify"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Event</th><th>Tool</th><th>Decision</th><th>Rule</th><th>Note</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="view" id="view-policy" hidden>
+      <h1>Policy</h1>
+      <p class="sub">The rules in force. Edit the file and restart agentleash to change them.</p>
+      <div class="path" id="policy-path"></div>
+      <pre id="policy-text"></pre>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+// Everything that comes from the agent or a tool server is untrusted: it is only ever inserted
+// with textContent (through h()), never as HTML.
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid != null) el.append(kid);
+  return el;
+}
+const $ = (id) => document.getElementById(id);
+
+/* ----- navigation ----- */
+let view = 'approvals';
+function show(name) {
+  view = name;
+  for (const v of ['approvals', 'activity', 'policy']) $('view-' + v).hidden = v !== name;
+  document.querySelectorAll('.nav').forEach((b) => {
+    if (b.dataset.view === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  if (name === 'activity') loadActivity();
+  if (name === 'policy') loadPolicy();
+}
+document.querySelectorAll('.nav').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
+
+/* ----- theme ----- */
+const themes = ['auto', 'light', 'dark'];
+let theme = localStorage.getItem('agentleash-theme') || 'auto';
+function applyTheme() {
+  if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', theme);
+  $('theme').textContent = 'Theme: ' + theme;
+}
+$('theme').addEventListener('click', () => {
+  theme = themes[(themes.indexOf(theme) + 1) % themes.length];
+  localStorage.setItem('agentleash-theme', theme);
+  applyTheme();
+});
+applyTheme();
+
+/* ----- toast ----- */
+let toastTimer;
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ----- approvals ----- */
+async function decide(id, approve) {
+  const r = await fetch('/api/decide/' + id, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-agentleash': '1' },
+    body: JSON.stringify({ approve }),
+  });
+  toast(r.ok ? (approve ? 'Approved' : 'Denied') : 'Already decided or timed out');
+  refreshPending();
+}
+function renderPending(items) {
+  const badge = $('badge');
+  badge.hidden = items.length === 0; badge.textContent = items.length;
+  document.title = (items.length ? '(' + items.length + ') ' : '') + 'agentleash';
+  const box = $('pending'); box.replaceChildren();
+  if (!items.length) {
+    box.append(h('div', { class: 'card empty' }, h('div', { class: 'big', text: '✓' }), h('div', { text: 'Nothing is waiting for you.' })));
+    return;
+  }
+  for (const it of items) {
+    box.append(h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('span', { class: 'tool', text: it.tool }), h('span', { class: 'reason', text: '#' + it.id + ' · ' + it.reason })),
+      h('pre', { text: JSON.stringify(it.arguments, null, 2) }),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn primary', type: 'button', text: 'Approve', onclick: () => decide(it.id, true) }),
+        h('button', { class: 'btn danger', type: 'button', text: 'Deny', onclick: () => decide(it.id, false) }))));
+  }
+}
+async function refreshPending() {
+  try {
+    const r = await fetch('/api/pending');
+    renderPending(await r.json());
+    $('dot').classList.remove('off'); $('live-text').textContent = 'Live';
+  } catch (e) {
+    $('dot').classList.add('off'); $('live-text').textContent = 'Gateway not reachable';
+  }
+}
+
+/* ----- activity ----- */
+const filters = { all: () => true,
+  allowed: (e) => e.decision === 'allow' || e.decision === 'approved',
+  blocked: (e) => ['deny', 'denied', 'timed_out', 'blocked_after_approval'].includes(e.decision),
+  approvals: (e) => e.event === 'approval' || e.decision === 'needs_approval',
+  tainted: (e) => e.decision === 'tainted' };
+let filter = 'all', entries = [];
+function pillClass(d) {
+  if (d === 'allow' || d === 'approved') return 'ok';
+  if (d === 'needs_approval') return 'warn';
+  if (d === 'tainted') return 'taint';
+  return 'bad';
+}
+function drawChips() {
+  const box = $('chips'); box.replaceChildren();
+  for (const name of Object.keys(filters)) {
+    box.append(h('button', { class: 'chip', type: 'button', 'aria-pressed': String(filter === name), text: name[0].toUpperCase() + name.slice(1),
+      onclick: () => { filter = name; drawChips(); drawRows(); } }));
+  }
+}
+function drawRows() {
+  const body = $('rows'); body.replaceChildren();
+  const list = entries.filter(filters[filter]);
+  if (!list.length) { body.append(h('tr', {}, h('td', { class: 'dim', colspan: '6', text: 'No entries yet.' }))); return; }
+  for (const e of list) {
+    const t = new Date(e.ts);
+    body.append(h('tr', {},
+      h('td', { class: 'dim time', text: isNaN(t) ? String(e.ts) : t.toLocaleTimeString() + ' · ' + t.toLocaleDateString() }),
+      h('td', { text: String(e.event) }),
+      h('td', { class: 'mono', text: String(e.tool) }),
+      h('td', {}, h('span', { class: 'pill ' + pillClass(e.decision), text: String(e.decision) })),
+      h('td', { class: 'mono dim', text: String(e.rule) }),
+      h('td', { class: 'dim', text: String(e.note || '') })));
+  }
+}
+async function loadActivity() {
+  const r = await fetch('/api/audit'); const j = await r.json();
+  entries = j.entries || [];
+  const v = $('verify');
+  if (j.enabled === false) { v.className = 'verify'; v.textContent = 'Audit log not enabled'; }
+  else if (j.verify.ok) { v.className = 'verify ok'; v.textContent = '✓ Chain intact · ' + j.verify.count + ' entries'; }
+  else { v.className = 'verify bad'; v.textContent = '✗ Chain broken' + (j.verify.line ? ' at line ' + j.verify.line : '') + ': ' + j.verify.reason; }
+  drawChips(); drawRows();
+}
+
+/* ----- policy ----- */
+async function loadPolicy() {
+  const j = await (await fetch('/api/policy')).json();
+  $('policy-path').textContent = j.enabled ? j.path : '';
+  $('policy-text').textContent = j.enabled ? j.text : 'Policy view is not enabled.';
+}
+
+/* ----- boot ----- */
+fetch('/api/status').then((r) => r.json()).then((s) => { $('version').textContent = 'v' + s.version; }).catch(() => {});
+refreshPending();
+setInterval(refreshPending, 1000);
+setInterval(() => { if (view === 'activity') loadActivity(); }, 3000);
+</script>
+</body>
+</html>

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -122,17 +123,72 @@ pub async fn serve(queue: Arc<ApprovalQueue>, addr: SocketAddr) -> Result<()> {
     serve_listener(queue, listener).await
 }
 
+/// What the dashboard may show besides pending approvals.
+#[derive(Debug, Clone, Default)]
+pub struct DashboardInfo {
+    pub audit_path: Option<PathBuf>,
+    pub policy_path: Option<PathBuf>,
+    pub timeout_secs: u64,
+}
+
+#[derive(Clone)]
+struct AppState {
+    queue: Arc<ApprovalQueue>,
+    info: Arc<DashboardInfo>,
+}
+
+impl axum::extract::FromRef<AppState> for Arc<ApprovalQueue> {
+    fn from_ref(s: &AppState) -> Self {
+        s.queue.clone()
+    }
+}
+
+impl axum::extract::FromRef<AppState> for Arc<DashboardInfo> {
+    fn from_ref(s: &AppState) -> Self {
+        s.info.clone()
+    }
+}
+
+/// Like [`serve`], with the dashboard's audit and policy views enabled.
+pub async fn serve_with_info(
+    queue: Arc<ApprovalQueue>,
+    addr: SocketAddr,
+    info: DashboardInfo,
+) -> Result<()> {
+    if !addr.ip().is_loopback() {
+        bail!("approval server must bind to a loopback address, got {addr}");
+    }
+    let listener = TcpListener::bind(addr)
+        .await
+        .with_context(|| format!("cannot bind approval server on {addr}"))?;
+    serve_listener_with_info(queue, listener, info).await
+}
+
 pub async fn serve_listener(queue: Arc<ApprovalQueue>, listener: TcpListener) -> Result<()> {
+    serve_listener_with_info(queue, listener, DashboardInfo::default()).await
+}
+
+pub async fn serve_listener_with_info(
+    queue: Arc<ApprovalQueue>,
+    listener: TcpListener,
+    info: DashboardInfo,
+) -> Result<()> {
     if !listener.local_addr()?.ip().is_loopback() {
         bail!("approval server must bind to a loopback address");
     }
     let app = Router::new()
         .route("/", get(page))
         .route("/api/pending", get(list_pending))
+        .route("/api/status", get(api_status))
+        .route("/api/audit", get(api_audit))
+        .route("/api/policy", get(api_policy))
         .route("/api/decide/{id}", post(decide))
         .layer(middleware::from_fn(check_host))
         .layer(middleware::from_fn(security_headers))
-        .with_state(queue);
+        .with_state(AppState {
+            queue,
+            info: Arc::new(info),
+        });
     axum::serve(listener, app).await?;
     Ok(())
 }
@@ -233,39 +289,9 @@ async fn page() -> Html<&'static str> {
     Html(PAGE)
 }
 
-// Tool names and arguments come from an untrusted agent, so the page only ever uses textContent.
-const PAGE: &str = r#"<!doctype html>
-<html><head><meta charset="utf-8"><title>agentleash approvals</title>
-<style>
- body{font-family:system-ui,sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem}
- .card{border:1px solid #ccc;border-radius:8px;padding:1rem;margin:1rem 0}
- pre{background:#f4f4f4;padding:.5rem;overflow:auto;white-space:pre-wrap}
- button{padding:.4rem 1rem;margin-right:.5rem;font-size:1rem;cursor:pointer}
-</style></head>
-<body><h1>agentleash</h1><p>Calls waiting for your decision:</p><div id="list">Nothing waiting.</div>
-<script>
-async function decide(id, approve){
-  await fetch('/api/decide/'+id,{method:'POST',headers:{'content-type':'application/json','x-agentleash':'1'},body:JSON.stringify({approve})});
-  refresh();
-}
-async function refresh(){
-  const items = await (await fetch('/api/pending')).json();
-  const list = document.getElementById('list');
-  list.replaceChildren();
-  if(!items.length){ list.textContent='Nothing waiting.'; return; }
-  for(const it of items){
-    const card=document.createElement('div'); card.className='card';
-    const h=document.createElement('strong'); h.textContent='#'+it.id+'  '+it.tool; card.appendChild(h);
-    const r=document.createElement('div'); r.textContent=it.reason; card.appendChild(r);
-    const pre=document.createElement('pre'); pre.textContent=JSON.stringify(it.arguments,null,2); card.appendChild(pre);
-    for(const [label,val] of [['Approve',true],['Deny',false]]){
-      const b=document.createElement('button'); b.textContent=label; b.onclick=()=>decide(it.id,val); card.appendChild(b);
-    }
-    list.appendChild(card);
-  }
-}
-refresh(); setInterval(refresh,1000);
-</script></body></html>"#;
+// The page is a static file. Everything an untrusted agent controls (tool names, arguments, results)
+// is only ever inserted with textContent, never as HTML.
+const PAGE: &str = include_str!("dashboard.html");
 
 /// Minimal HTTP/1.1 client used by the CLI and tests (avoids pulling in a full HTTP client crate).
 /// Returns (status code, body). A `Host` header is added unless one is supplied.
@@ -311,4 +337,51 @@ pub async fn http_request(
         .map(|(_, b)| b.to_string())
         .unwrap_or_default();
     Ok((status, body))
+}
+
+async fn api_status(
+    State(q): State<Arc<ApprovalQueue>>,
+    State(info): State<Arc<DashboardInfo>>,
+) -> Json<Value> {
+    Json(serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "pending": q.pending().len(),
+        "approval_timeout_secs": info.timeout_secs,
+        "audit_enabled": info.audit_path.is_some(),
+        "policy_enabled": info.policy_path.is_some(),
+    }))
+}
+
+/// Newest-first audit entries (at most 500) plus the result of verifying the whole chain.
+async fn api_audit(State(info): State<Arc<DashboardInfo>>) -> Json<Value> {
+    let Some(path) = info.audit_path.clone() else {
+        return Json(
+            serde_json::json!({ "entries": [], "verify": { "ok": true, "count": 0 }, "enabled": false }),
+        );
+    };
+    let result = tokio::task::spawn_blocking(move || {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let mut entries: Vec<Value> = text
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .collect();
+        entries.reverse();
+        entries.truncate(500);
+        let verify = match crate::audit::verify(&path) {
+            Ok(n) => serde_json::json!({ "ok": true, "count": n }),
+            Err(e) => serde_json::json!({ "ok": false, "line": e.line, "reason": e.reason }),
+        };
+        serde_json::json!({ "entries": entries, "verify": verify, "enabled": true })
+    })
+    .await
+    .unwrap_or_else(|_| serde_json::json!({ "entries": [], "verify": { "ok": false, "reason": "read failed" }, "enabled": true }));
+    Json(result)
+}
+
+async fn api_policy(State(info): State<Arc<DashboardInfo>>) -> Json<Value> {
+    let Some(path) = &info.policy_path else {
+        return Json(serde_json::json!({ "enabled": false }));
+    };
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| format!("cannot read policy: {e}"));
+    Json(serde_json::json!({ "enabled": true, "path": path.display().to_string(), "text": text }))
 }
