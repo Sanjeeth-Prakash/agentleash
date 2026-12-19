@@ -68,6 +68,20 @@ flip the rules on and off and run it. It is a simulation of the policy rules, no
 | **Audit log** | Append-only JSON lines, hash-chained. `agentleash verify` finds edited, reordered or mid-file-deleted entries. Only SHA-256 hashes of arguments and results are stored, never the content. |
 | **Fail closed** | A bad policy, an unwritable audit log, an unanswered approval, or an unknown tool means the call is denied. |
 
+## One-command setup
+
+```
+agentleash wrap       # finds Claude Desktop, Claude Code, Cursor and VS Code configs, shows the plan, asks first
+agentleash unwrap     # puts everything back
+```
+
+`wrap` starts each local MCP server once to read its real tool list, then writes a starter policy: tools that
+only read are allowed, anything that sends, changes or runs something waits for your approval, and those tools
+are blocked outright once suspicious content has been read. It backs up each config file first
+(`<file>.agentleash-backup-<time>`), leaves remote (URL) servers alone, and prints where to approve calls
+(each wrapped server gets its own page, starting at `http://127.0.0.1:7878/`). Restart the AI client afterwards.
+Use `--client`, `--server` or `--config <file>` to narrow it down, and `--no-probe` to skip reading tool lists.
+
 ## Usage
 
 ```
