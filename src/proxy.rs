@@ -1,6 +1,7 @@
 //! The pump between the agent (client) and the tool server (child process).
 
 use crate::mcp;
+use crate::policy::{Decision, Policy, SessionState};
 use anyhow::{anyhow, Context, Result};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -16,6 +17,8 @@ pub struct ProxyConfig {
     pub server_cmd: Vec<String>,
     /// Extra environment variables for the tool server.
     pub env: Vec<(String, String)>,
+    /// Policy to enforce on `tools/call`. `None` means pass everything through (tests only; the CLI requires one).
+    pub policy: Option<Policy>,
 }
 
 type Pending = Arc<Mutex<HashSet<String>>>;
@@ -53,6 +56,7 @@ where
     });
 
     let pending: Pending = Arc::new(Mutex::new(HashSet::new()));
+    let state = Arc::new(Mutex::new(SessionState::new()));
 
     // server -> client
     let mut s2c = {
@@ -84,6 +88,9 @@ where
 
     // client -> server
     let pending_c = pending.clone();
+    let tx_c = tx.clone();
+    let policy = cfg.policy.clone();
+    let state_c = state.clone();
     let c2s = async move {
         let mut line = String::new();
         loop {
@@ -99,6 +106,17 @@ where
                 tracing::warn!("dropping non-JSON line from client");
                 continue;
             };
+            if let (Some(policy), Some(call)) = (&policy, mcp::parse_tool_call(text)) {
+                let decision = policy.decide(&call, &mut state_c.lock().unwrap());
+                match decision {
+                    Decision::Allow { .. } => {}
+                    Decision::Deny { reason, .. } | Decision::Approve { reason, .. } => {
+                        // Approve is treated as deny until the approval queue exists (Task 4).
+                        let _ = tx_c.send(mcp::blocked_response(&call.id, &reason));
+                        continue;
+                    }
+                }
+            }
             if v.get("method").is_some() {
                 if let Some(id) = v.get("id") {
                     pending_c.lock().unwrap().insert(id.to_string());
@@ -114,7 +132,7 @@ where
         drop(server_in); // close the server's stdin so it can exit cleanly
         Ok::<(), anyhow::Error>(())
     };
-    tokio::pin!(c2s);
+    let mut c2s = Box::pin(c2s);
 
     let result = tokio::select! {
         r = &mut c2s => {
@@ -137,6 +155,7 @@ where
     };
 
     let _ = child.kill().await;
+    drop(c2s);
     drop(tx);
     let _ = writer.await;
     result

@@ -1,0 +1,11 @@
+# agentleash policy. Tools not listed here follow `default`.
+default = "deny"            # allow | deny | approve
+
+[tool.read_email]
+action = "allow"
+
+[tool.send_email]
+action = "approve"                          # a human must approve each call
+arg_allow = { to = ["*@acme.com"] }         # `to` must match one pattern, otherwise deny
+rate_limit_per_hour = 5
+when_tainted = "deny"                       # blocked once suspicious content was read

@@ -31,6 +31,7 @@ async fn server_exit_returns_error_for_pending() {
     let cfg = ProxyConfig {
         server_cmd: vec![common::fake_server()],
         env: vec![("FAKE_EXIT_ON_CALL".into(), "1".into())],
+        ..Default::default()
     };
     let gateway = tokio::spawn(run(cfg, gr, gw));
 
