@@ -16,14 +16,24 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Build tests
+        run: cargo test --locked --no-run
       - name: Test
         shell: bash
         run: |
-          set +e
-          cargo test --locked --no-fail-fast 2>&1 | tee test-output.txt
-          status=${PIPESTATUS[0]}
-          if [ "$status" != "0" ]; then
-            # Show the failures as annotations so they are visible without opening the log.
-            grep -E "^error|FAILED|panicked at|failed$|exit code" test-output.txt | head -25 | while IFS= read -r l; do echo "::error::${l:0:300}"; done
-          fi
-          exit $status
+          # One test file at a time, each announced, so a crash or hang can be traced to its file.
+          failed=0
+          for t in lib $(ls tests/*.rs | xargs -n1 basename | sed 's/\.rs$//'); do
+            echo "::notice::running $t"
+            if [ "$t" = "lib" ]; then args="--lib"; else args="--test $t"; fi
+            set +e
+            cargo test --locked $args 2>&1 | tee "out-$t.txt"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" != "0" ]; then
+              failed=1
+              echo "::error::$t failed with exit $status"
+              grep -E "FAILED|panicked at" "out-$t.txt" | head -8 | while IFS= read -r l; do echo "::error::${l:0:300}"; done
+            fi
+          done
+          exit $failed
