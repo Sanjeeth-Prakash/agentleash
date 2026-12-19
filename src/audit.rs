@@ -105,7 +105,8 @@ impl AuditLog {
     /// Opens (or creates) the log and continues an existing chain.
     pub fn open(path: &Path) -> Result<AuditLog> {
         let mut last_hash = GENESIS.to_string();
-        if path.exists() {
+        // Only a regular file can hold an earlier chain (a device such as /dev/full would read forever).
+        if path.metadata().is_ok_and(|m| m.is_file()) {
             let reader = BufReader::new(File::open(path)?);
             for line in reader.lines() {
                 let line = line?;
