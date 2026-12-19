@@ -22,6 +22,7 @@ async fn denied_call_gets_blocked_response_and_never_reaches_server() {
         server_cmd: vec![common::fake_server()],
         env: vec![("FAKE_CALL_LOG".into(), log.to_string_lossy().into_owned())],
         policy: Some(policy),
+        ..Default::default()
     };
     let gateway = tokio::spawn(run(cfg, gr, gw));
 
