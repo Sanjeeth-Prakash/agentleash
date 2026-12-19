@@ -48,8 +48,16 @@ struct Waiting {
     tx: oneshot::Sender<bool>,
 }
 
-#[derive(Debug)]
+type Listener = Arc<dyn Fn(&PendingInfo, usize) + Send + Sync>;
+
+impl std::fmt::Debug for ApprovalQueue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ApprovalQueue")
+    }
+}
+
 pub struct ApprovalQueue {
+    listener: Mutex<Option<Listener>>,
     timeout: Duration,
     next_id: AtomicU64,
     waiting: Mutex<HashMap<u64, Waiting>>,
@@ -69,10 +77,17 @@ impl Drop for RemoveOnDrop<'_> {
 impl ApprovalQueue {
     pub fn new(timeout: Duration) -> Arc<ApprovalQueue> {
         Arc::new(ApprovalQueue {
+            listener: Mutex::new(None),
             timeout,
             next_id: AtomicU64::new(1),
             waiting: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// Calls `f(info, how_many_are_waiting)` whenever a new call starts waiting for a human
+    /// (used for desktop notifications). It must be quick and must not block.
+    pub fn on_request(&self, f: impl Fn(&PendingInfo, usize) + Send + Sync + 'static) {
+        *self.listener.lock().unwrap() = Some(Arc::new(f));
     }
 
     /// Holds `call` until a human decides, or until the timeout (which counts as a denial).
@@ -88,10 +103,16 @@ impl ApprovalQueue {
             arguments: call.arguments.clone(),
             reason: reason.into(),
         };
-        self.waiting
-            .lock()
-            .unwrap()
-            .insert(id, Waiting { info, tx });
+        let (shown, waiting_now) = {
+            let mut w = self.waiting.lock().unwrap();
+            let shown = info.clone();
+            w.insert(id, Waiting { info, tx });
+            (shown, w.len())
+        };
+        let listener = self.listener.lock().unwrap().clone();
+        if let Some(f) = listener {
+            f(&shown, waiting_now);
+        }
         // If this future is dropped (the agent cancelled the call), the entry must leave the
         // queue so nobody can approve a call that is no longer wanted.
         let _guard = RemoveOnDrop { queue: self, id };

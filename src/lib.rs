@@ -6,6 +6,7 @@ pub mod inject;
 #[cfg(windows)]
 pub mod jobobject;
 pub mod mcp;
+pub mod notify;
 pub mod policy;
 pub mod proxy;
 pub mod wrap;

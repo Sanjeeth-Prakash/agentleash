@@ -149,3 +149,18 @@ async fn deciding_unknown_id_is_404() {
     .unwrap();
     assert_eq!(s, 404);
 }
+
+#[tokio::test]
+async fn new_requests_call_the_listener_with_the_tool_name_only() {
+    let q = ApprovalQueue::new(std::time::Duration::from_millis(200));
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(String, usize)>::new()));
+    let s2 = seen.clone();
+    q.on_request(move |info, waiting| s2.lock().unwrap().push((info.tool.clone(), waiting)));
+    let call = ToolCall {
+        id: serde_json::json!(1),
+        name: "send_email".into(),
+        arguments: serde_json::json!({"to":"x"}),
+    };
+    let _ = q.request(&call, "r").await;
+    assert_eq!(*seen.lock().unwrap(), vec![("send_email".to_string(), 1)]);
+}

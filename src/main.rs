@@ -36,6 +36,12 @@ enum Command {
         /// Seconds to wait for a human before a held call is denied.
         #[arg(long, default_value_t = 120)]
         approval_timeout_secs: u64,
+        /// Do not show a desktop notification when a call is waiting for approval.
+        #[arg(long)]
+        no_notify: bool,
+        /// Also open the approval page in your browser when a call starts waiting.
+        #[arg(long)]
+        open_browser: bool,
         #[arg(last = true, required = true)]
         server_cmd: Vec<String>,
     },
@@ -252,6 +258,8 @@ async fn main() -> anyhow::Result<()> {
             audit,
             approval_addr,
             approval_timeout_secs,
+            no_notify,
+            open_browser,
             server_cmd,
         } => {
             // Load everything that can fail before starting the approval server.
@@ -265,6 +273,25 @@ async fn main() -> anyhow::Result<()> {
                 policy_path: Some(policy_path.clone()),
                 timeout_secs: approval_timeout_secs,
             };
+            if !no_notify || open_browser {
+                let url = format!("http://{approval_addr}/");
+                let last = std::sync::Mutex::new(None::<std::time::Instant>);
+                queue.on_request(move |info, waiting| {
+                    // One notification every few seconds is enough, even if a flood arrives.
+                    let mut l = last.lock().unwrap();
+                    if l.is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
+                        return;
+                    }
+                    *l = Some(std::time::Instant::now());
+                    if !no_notify {
+                        let (title, body) = agentleash::notify::message(&info.tool, waiting);
+                        agentleash::notify::desktop(&title, &body, &url);
+                    }
+                    if open_browser {
+                        agentleash::notify::open_browser(&url);
+                    }
+                });
+            }
             let server = tokio::spawn(approval::serve_with_info(
                 queue.clone(),
                 approval_addr,

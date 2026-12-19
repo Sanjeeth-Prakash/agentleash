@@ -80,6 +80,10 @@ only read are allowed, anything that sends, changes or runs something waits for 
 are blocked outright once suspicious content has been read. It backs up each config file first
 (`<file>.agentleash-backup-<time>`), leaves remote (URL) servers alone, and prints where to approve calls
 (each wrapped server gets its own page, starting at `http://127.0.0.1:7878/`). Restart the AI client afterwards.
+
+When a call needs approval, agentleash shows a desktop notification (clicking it opens the approval page). It names
+only the tool, never the arguments. Turn it off with `--no-notify` on `run`, or add `--open-browser` to also open
+the page automatically.
 Use `--client`, `--server` or `--config <file>` to narrow it down, and `--no-probe` to skip reading tool lists.
 
 ## Usage
