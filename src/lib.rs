@@ -2,6 +2,7 @@
 
 pub mod approval;
 pub mod audit;
+pub mod inject;
 pub mod mcp;
 pub mod policy;
 pub mod proxy;
