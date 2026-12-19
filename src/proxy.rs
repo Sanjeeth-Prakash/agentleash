@@ -434,6 +434,10 @@ where
                 if n > 0 {
                     tracing::warn!("tool server did not answer {n} call(s) before shutdown");
                 }
+            } else {
+                // The server ended first (for example it crashed and our next write failed):
+                // anything it never answered must still get an error.
+                fail_pending(&ctx, "tool server exited unexpectedly");
             }
             r
         }

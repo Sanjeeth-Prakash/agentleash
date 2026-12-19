@@ -847,7 +847,8 @@ fn audit_hash_is_not_a_plain_sha256_of_the_arguments() {
     );
 }
 
-#[cfg(unix)]
+// /dev/full exists on Linux only
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn unwritable_audit_log_denies_calls() {
     guard(async {
