@@ -1,5 +1,6 @@
-# Installs AgentLeash on Windows: downloads the latest release, checks its SHA-256, puts agentleash.exe in
-# %LOCALAPPDATA%\agentleash\bin and adds that folder to your user PATH.
+# Installs AgentLeash on Windows: downloads the latest release, checks its SHA-256, puts agentleash.exe and the
+# AgentLeash app (agentleash-app.exe) in %LOCALAPPDATA%\agentleash\bin, adds a Start menu shortcut and adds
+# that folder to your user PATH.
 #
 #   irm https://raw.githubusercontent.com/Sanjeeth-Prakash/agentleash/master/scripts/install.ps1 | iex
 #
@@ -8,11 +9,13 @@
 #   -InstallDir <path>   install somewhere else
 #   -From <zip>          use a local zip instead of downloading (offline installs, testing)
 #   -NoPath              do not touch your PATH
+#   -NoShortcut          do not create the Start menu shortcut
 param(
     [string]$Version = 'latest',
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'agentleash\bin'),
     [string]$From = '',
-    [switch]$NoPath
+    [switch]$NoPath,
+    [switch]$NoShortcut
 )
 $ErrorActionPreference = 'Stop'
 $repo = 'Sanjeeth-Prakash/agentleash'
@@ -42,6 +45,22 @@ try {
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
     Copy-Item -LiteralPath $exe.FullName -Destination (Join-Path $InstallDir 'agentleash.exe') -Force
     Write-Host "Installed to $InstallDir\agentleash.exe"
+    $app = Get-ChildItem -Path (Join-Path $work 'x') -Recurse -Filter 'agentleash-app.exe' | Select-Object -First 1
+    if ($app) {
+        Copy-Item -LiteralPath $app.FullName -Destination (Join-Path $InstallDir 'agentleash-app.exe') -Force
+        Write-Host "Installed the app: $InstallDir\agentleash-app.exe"
+        if (-not $NoShortcut) {
+            $menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+            if (Test-Path $menu) {
+                $sh = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $menu 'AgentLeash.lnk'))
+                $sh.TargetPath = Join-Path $InstallDir 'agentleash-app.exe'
+                $sh.WorkingDirectory = $InstallDir
+                $sh.Description = 'Approve or block what your AI agents do'
+                $sh.Save()
+                Write-Host 'Added AgentLeash to the Start menu.'
+            }
+        }
+    }
     if (-not $NoPath) {
         $user = [Environment]::GetEnvironmentVariable('Path', 'User')
         $parts = @($user -split ';' | Where-Object { $_ })
@@ -51,7 +70,8 @@ try {
         }
     }
     Write-Host ''
-    Write-Host 'Next: run  agentleash wrap  to put it in front of your AI client''s MCP servers.'
+    Write-Host 'Next: open AgentLeash from the Start menu and press Protect next to each tool you want to keep an eye on.'
+    Write-Host '(Prefer the command line? Run  agentleash wrap  instead.)'
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -35,7 +35,7 @@ jobs:
       - name: Package (Windows)
         if: matrix.ext == 'zip'
         shell: pwsh
-        run: Compress-Archive -Path target/release/agentleash.exe,LICENSE,README.md -DestinationPath agentleash-${{ matrix.target }}.zip
+        run: Compress-Archive -Path target/release/agentleash.exe,target/release/agentleash-app.exe,LICENSE,README.md -DestinationPath agentleash-${{ matrix.target }}.zip
       - name: Package (Unix)
         if: matrix.ext == 'tar.gz'
         run: tar -czf agentleash-${{ matrix.target }}.tar.gz -C target/release agentleash -C ../.. LICENSE README.md

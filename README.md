@@ -82,11 +82,24 @@ macOS and Linux:
 curl -fsSL https://raw.githubusercontent.com/Sanjeeth-Prakash/agentleash/master/scripts/install.sh | sh
 ```
 
-Both download the latest release, check its SHA-256 against `SHA256SUMS.txt`, and install the single
-`agentleash` program (no runtime needed). The Windows program is not code-signed yet, so SmartScreen may warn if
+Both download the latest release and check its SHA-256 against `SHA256SUMS.txt`. On Windows they install the
+`agentleash` program and the **AgentLeash app** (a Start menu entry); on macOS and Linux just the `agentleash` program. The Windows program is not code-signed yet, so SmartScreen may warn if
 you download the `.exe` by hand. You can also build it yourself: `cargo install --git https://github.com/Sanjeeth-Prakash/agentleash`.
 
-## One-command setup
+## The AgentLeash app (Windows)
+
+Open **AgentLeash** from the Start menu. No commands needed:
+
+- **Connect:** lists your AI apps (Claude Desktop, Claude Code, Cursor, VS Code) and their tools. Press **Protect**
+  next to a tool, then restart that AI app. **Unprotect** puts it back exactly as it was.
+- **Approvals:** when an AI app wants to do something risky, the app pops up on top of your other windows. Press
+  **Approve** or **Deny**. Several waiting at once line up in one list, oldest first.
+- **Activity:** everything that was allowed, blocked or approved, across all protected tools.
+
+The app lives in the tray when closed, so approvals can still pop up. Desktop notifications still appear too. On
+macOS and Linux use the command line below and the browser page.
+
+## One-command setup (command line)
 
 ```
 agentleash wrap       # finds Claude Desktop, Claude Code, Cursor and VS Code configs, shows the plan, asks first

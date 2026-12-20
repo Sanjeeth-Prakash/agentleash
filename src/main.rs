@@ -379,7 +379,12 @@ async fn main() -> anyhow::Result<()> {
                     }
                     // Only if nobody is already looking at the page (it polls every few seconds).
                     if open_browser && !watched.page_open_recently(Duration::from_secs(15)) {
-                        agentleash::notify::open_browser(&url);
+                        // With the desktop app installed, show it; otherwise use the browser.
+                        if agentleash::launch::app_exe().is_some() {
+                            agentleash::launch::show_app_detached();
+                        } else {
+                            agentleash::notify::open_browser(&url);
+                        }
                     }
                 });
             }
@@ -395,6 +400,34 @@ async fn main() -> anyhow::Result<()> {
                 bail!("approval server stopped unexpectedly");
             }
             eprintln!("AgentLeash: approvals at http://{approval_addr}/");
+            // Announce this proxy to the desktop app; the file is removed when the guard drops.
+            // (process::exit below skips Drop, so we also remove it explicitly before exiting.)
+            let name = policy_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .map(str::to_string)
+                .or_else(|| {
+                    server_cmd
+                        .first()
+                        .and_then(|c| std::path::Path::new(c).file_stem())
+                        .and_then(|s| s.to_str())
+                        .map(str::to_string)
+                })
+                .unwrap_or_else(|| "server".into());
+            let registration = match agentleash::registry::register(&agentleash::registry::Instance {
+                pid: std::process::id(),
+                port: approval_addr.port(),
+                name,
+                policy: Some(policy_path.display().to_string()),
+                audit: Some(audit_path.display().to_string()),
+                started: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            }) {
+                Ok(r) => Some(r),
+                Err(e) => {
+                    eprintln!("AgentLeash: could not register with the app ({e}); continuing");
+                    None
+                }
+            };
             let cfg = ProxyConfig {
                 server_cmd,
                 policy: Some(policy),
@@ -405,6 +438,7 @@ async fn main() -> anyhow::Result<()> {
             let result = run(cfg, BufReader::new(tokio::io::stdin()), tokio::io::stdout()).await;
             // Exit explicitly: tokio's stdin reader thread would otherwise keep the process alive
             // after the tool server has gone away.
+            drop(registration);
             match result {
                 Ok(()) => std::process::exit(0),
                 Err(e) => {
