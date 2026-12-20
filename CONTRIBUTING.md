@@ -10,9 +10,9 @@ cargo test                     # unit tests plus end-to-end tests that use a fak
 cargo clippy -- -D warnings
 ```
 
-CI (`.github/workflows/ci.yml`) runs `cargo test --locked` on **Windows, Linux and macOS** for every push to
+CI (`.github/workflows/ci.yml`) runs `cargo test --locked` for every push to
 `master` and every pull request, one test file at a time. Code that touches processes, paths or notifications
-must work on all three (see the `#[cfg(windows)]` / `#[cfg(target_os = "macos")]` blocks in `src/`).
+must keep working on Windows, the supported platform.
 
 ## Test-driven, please
 

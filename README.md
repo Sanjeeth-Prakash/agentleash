@@ -70,23 +70,17 @@ flip the rules on and off and run it. It is a simulation of the policy rules, no
 
 ## Install
 
-Windows (PowerShell):
+In PowerShell on Windows:
 
 ```
 irm https://raw.githubusercontent.com/Sanjeeth-Prakash/agentleash/master/scripts/install.ps1 | iex
 ```
 
-macOS and Linux:
-
-```
-curl -fsSL https://raw.githubusercontent.com/Sanjeeth-Prakash/agentleash/master/scripts/install.sh | sh
-```
-
-Both download the latest release and check its SHA-256 against `SHA256SUMS.txt`. On Windows they install the
-`agentleash` program and the **AgentLeash app** (a Start menu entry); on macOS and Linux just the `agentleash` program. The Windows program is not code-signed yet, so SmartScreen may warn if
+This downloads the latest release, checks its SHA-256 against `SHA256SUMS.txt`, and installs the
+`agentleash` program and the **AgentLeash app** (a Start menu entry). The Windows program is not code-signed yet, so SmartScreen may warn if
 you download the `.exe` by hand. You can also build it yourself: `cargo install --git https://github.com/Sanjeeth-Prakash/agentleash`.
 
-## The AgentLeash app (Windows)
+## The AgentLeash app
 
 Open **AgentLeash** from the Start menu. No commands needed:
 
@@ -96,8 +90,7 @@ Open **AgentLeash** from the Start menu. No commands needed:
   **Approve** or **Deny**. Several waiting at once line up in one list, oldest first.
 - **Activity:** everything that was allowed, blocked or approved, across all protected tools.
 
-The app lives in the tray when closed, so approvals can still pop up. Desktop notifications still appear too. On
-macOS and Linux use the command line below and the browser page.
+The app lives in the tray when closed, so approvals can still pop up. Desktop notifications still appear too.
 
 ![The AgentLeash app waiting for your answer](docs/img/app-approvals.png)
 
@@ -105,7 +98,7 @@ macOS and Linux use the command line below and the browser page.
 | --- | --- |
 | ![Connect screen](docs/img/app-connect.png) | ![Activity screen](docs/img/app-activity.png) |
 
-### Uninstall (Windows)
+### Uninstall
 
 Quit the app from its tray icon, press **Unprotect** next to each tool (or run `agentleash unwrap`), then run:
 
@@ -239,7 +232,7 @@ cargo test --locked   # unit and end-to-end tests, including a fake MCP server
 cargo clippy -- -D warnings
 ```
 
-CI runs the tests on Windows, Linux and macOS for every push.
+CI runs the tests for every push.
 
 MIT licensed.
 
@@ -248,7 +241,7 @@ MIT licensed.
 - Remote (HTTP) MCP servers: only local stdio servers are wrapped.
 - A signed Windows installer (`.msi`) and a Claude Desktop one-click extension (`.mcpb`). Today you get a zip or the
   install script, which contains `agentleash.exe` and the `agentleash-app.exe` window app.
-- The window app on macOS and Linux (they use the command line and the browser page).
+- macOS and Linux builds. AgentLeash is Windows only for now.
 
 More: [docs/QUICKSTART.md](docs/QUICKSTART.md) (5-minute walkthrough), [CONTRIBUTING.md](CONTRIBUTING.md),
 [SECURITY.md](SECURITY.md) (how to report a vulnerability).

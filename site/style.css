@@ -358,7 +358,7 @@ details p { padding: 0 24px 22px; color: var(--grey); }
 
 /* install */
 .install { padding: 120px 16px 96px; }
-.install__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 48px; }
+.install__grid { display: grid; grid-template-columns: minmax(0, 760px); gap: 16px; margin-top: 48px; }
 .ibox { padding: 28px; border: 1px solid var(--outline); border-radius: 16px; background: var(--white-5); display: flex; flex-direction: column; align-items: flex-start; gap: 16px; min-width: 0; }
 .ibox h3 { font-size: 24px; }
 .ibox > p { color: var(--grey); }

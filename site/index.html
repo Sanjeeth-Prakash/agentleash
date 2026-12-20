@@ -142,7 +142,7 @@ send_email   waiting
           <figcaption><h3>Activity</h3><p>Every call that was allowed, blocked or approved, across all your protected tools, newest first.</p></figcaption>
         </figure>
       </div>
-      <p class="appshow__note">The app sits in your tray when closed, so approvals can still pop up. Windows today. On macOS and Linux, use the command line.</p>
+      <p class="appshow__note">The app sits in your tray when closed, so approvals can still pop up. Windows only for now.</p>
     </div>
   </section>
 
@@ -328,24 +328,13 @@ send_email   waiting
           </div>
           <p class="ibox__note">Or unzip the download anywhere and double-click <span class="mono">agentleash-app.exe</span>. Keep the two programs in the same folder.</p>
         </div>
-        <div class="ibox">
-          <h3>macOS and Linux</h3>
-          <p>Paste this in a terminal:</p>
-          <pre class="code">curl -fsSL https://raw.githubusercontent.com/Sanjeeth-Prakash/agentleash/master/scripts/install.sh | sh</pre>
-          <div class="ibox__actions">
-            <button class="btn btn--s" type="button" data-copy>Copy</button>
-            <a class="btn btn--secondary btn--s" href="https://github.com/Sanjeeth-Prakash/agentleash/releases/latest/download/agentleash-aarch64-apple-darwin.tar.gz">Mac (Apple silicon)</a>
-            <a class="btn btn--secondary btn--s" href="https://github.com/Sanjeeth-Prakash/agentleash/releases/latest/download/agentleash-x86_64-unknown-linux-gnu.tar.gz">Linux (x86-64)</a>
-          </div>
-          <p class="ibox__note">Intel Macs: build it with <span class="mono">cargo install --git https://github.com/Sanjeeth-Prakash/agentleash</span>.</p>
-        </div>
       </div>
       <div class="install__next">
         <h3>Then connect your AI app</h3>
         <ol>
-          <li>On Windows, open <b>AgentLeash</b> from the Start menu, then press <b>Protect</b> next to each tool. On macOS and Linux run <span class="mono">agentleash wrap</span>, which asks first.</li>
+          <li>Open <b>AgentLeash</b> from the Start menu, then press <b>Protect</b> next to each tool.</li>
           <li>Restart your AI app.</li>
-          <li>When a tool call needs your approval, the app pops up on your own computer. On macOS and Linux a page opens instead. Approve or deny it there.</li>
+          <li>When a tool call needs your approval, the app pops up on your own computer. Approve or deny it there.</li>
         </ol>
         <p class="ibox__note">Undo it any time with <span class="mono">agentleash unwrap</span>. The Windows program is not code-signed yet, so SmartScreen may warn if you download the file by hand. <a class="link" href="https://github.com/Sanjeeth-Prakash/agentleash/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a> lists the checksums.</p>
       </div>
