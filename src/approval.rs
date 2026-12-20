@@ -58,6 +58,8 @@ impl std::fmt::Debug for ApprovalQueue {
 
 pub struct ApprovalQueue {
     listener: Mutex<Option<Listener>>,
+    /// When the approval page last asked for the pending list (it polls while open).
+    last_seen: Mutex<Option<std::time::Instant>>,
     timeout: Duration,
     next_id: AtomicU64,
     waiting: Mutex<HashMap<u64, Waiting>>,
@@ -78,6 +80,7 @@ impl ApprovalQueue {
     pub fn new(timeout: Duration) -> Arc<ApprovalQueue> {
         Arc::new(ApprovalQueue {
             listener: Mutex::new(None),
+            last_seen: Mutex::new(None),
             timeout,
             next_id: AtomicU64::new(1),
             waiting: Mutex::new(HashMap::new()),
@@ -121,6 +124,14 @@ impl ApprovalQueue {
             Ok(_) => Verdict::Denied,
             Err(_) => Verdict::TimedOut,
         }
+    }
+
+    /// True if the approval page asked for the pending list within `within` (so someone is looking).
+    pub fn page_open_recently(&self, within: Duration) -> bool {
+        self.last_seen
+            .lock()
+            .unwrap()
+            .is_some_and(|t| t.elapsed() < within)
     }
 
     pub fn pending(&self) -> Vec<PendingInfo> {
@@ -284,6 +295,7 @@ async fn check_host(req: Request, next: Next) -> Response {
 }
 
 async fn list_pending(State(q): State<Arc<ApprovalQueue>>) -> Json<Vec<PendingInfo>> {
+    *q.last_seen.lock().unwrap() = Some(std::time::Instant::now());
     Json(q.pending())
 }
 

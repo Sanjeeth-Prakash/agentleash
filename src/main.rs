@@ -39,7 +39,8 @@ enum Command {
         /// Do not show a desktop notification when a call is waiting for approval.
         #[arg(long)]
         no_notify: bool,
-        /// Also open the approval page in your browser when a call starts waiting.
+        /// Open the approval page in your browser when a call starts waiting and the page is not
+        /// already open (a fallback for when notifications are switched off).
         #[arg(long)]
         open_browser: bool,
         #[arg(last = true, required = true)]
@@ -364,6 +365,7 @@ async fn main() -> anyhow::Result<()> {
             if !no_notify || open_browser {
                 let url = format!("http://{approval_addr}/");
                 let last = std::sync::Mutex::new(None::<std::time::Instant>);
+                let watched = queue.clone();
                 queue.on_request(move |info, waiting| {
                     // One notification every few seconds is enough, even if a flood arrives.
                     let mut l = last.lock().unwrap();
@@ -375,7 +377,8 @@ async fn main() -> anyhow::Result<()> {
                         let (title, body) = agentleash::notify::message(&info.tool, waiting);
                         agentleash::notify::desktop(&title, &body, &url);
                     }
-                    if open_browser {
+                    // Only if nobody is already looking at the page (it polls every few seconds).
+                    if open_browser && !watched.page_open_recently(Duration::from_secs(15)) {
                         agentleash::notify::open_browser(&url);
                     }
                 });

@@ -164,3 +164,14 @@ async fn new_requests_call_the_listener_with_the_tool_name_only() {
     let _ = q.request(&call, "r").await;
     assert_eq!(*seen.lock().unwrap(), vec![("send_email".to_string(), 1)]);
 }
+
+#[tokio::test]
+async fn the_queue_knows_whether_the_page_is_being_watched() {
+    let q = ApprovalQueue::new(Duration::from_secs(5));
+    assert!(!q.page_open_recently(Duration::from_secs(15)));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(serve_listener(q.clone(), listener));
+    http_request(addr, "GET", "/api/pending", None, &[]).await.unwrap();
+    assert!(q.page_open_recently(Duration::from_secs(15)));
+}

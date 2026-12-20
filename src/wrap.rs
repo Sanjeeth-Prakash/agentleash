@@ -267,6 +267,7 @@ pub fn wrap_value(
             json!(w.audit_path.to_string_lossy()),
             json!("--approval-addr"),
             json!(format!("127.0.0.1:{port}")),
+            json!("--open-browser"),
             json!("--"),
             json!(command),
         ];
