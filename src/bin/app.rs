@@ -1,4 +1,4 @@
-//! The AgentLeash window app (Windows first). See docs/superpowers/specs/2026-12-20-desktop-app-contract.md.
+//! The AgentLeash window app (Windows only for now).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(not(windows))]

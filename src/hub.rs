@@ -1,5 +1,5 @@
 //! The app's local hub: aggregates approvals and audit logs from every running proxy and serves the app page and
-//! API. See docs/superpowers/specs/2026-12-20-desktop-app-contract.md.
+//! API.
 
 use crate::approval::{http_request, CSRF_HEADER, SECRET_HEADER};
 use crate::registry::{self, Instance};

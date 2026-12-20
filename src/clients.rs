@@ -1,5 +1,4 @@
 //! Finds AI clients and their MCP servers, and protects or unprotects one server at a time without prompts.
-//! See docs/superpowers/specs/2026-12-20-desktop-app-contract.md.
 //!
 //! The public functions work on the real client configs. Everything real happens in `scan_paths`,
 //! `protect_in` and `unprotect_in`, which take the config files and folders as arguments so tests can

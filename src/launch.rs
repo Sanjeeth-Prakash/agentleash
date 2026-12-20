@@ -1,5 +1,4 @@
-//! Proxy-side helpers: find the app and bring it to the front. See
-//! docs/superpowers/specs/2026-12-20-desktop-app-contract.md.
+//! Proxy-side helpers: find the app and bring it to the front.
 
 use crate::registry::{self, HubFile};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};

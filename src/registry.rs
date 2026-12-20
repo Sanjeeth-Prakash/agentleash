@@ -1,5 +1,4 @@
-//! Where running AgentLeash proxies and the app announce themselves. See
-//! docs/superpowers/specs/2026-12-20-desktop-app-contract.md.
+//! Where running AgentLeash proxies and the app announce themselves.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
