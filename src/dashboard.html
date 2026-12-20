@@ -113,6 +113,8 @@ pre { margin: 0 0 18px; padding: 14px 16px; background: rgba(255,255,255,.04); b
 .verify { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 12px; font-family: var(--font-mono); font-weight: 500; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
 .verify.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
 .verify.bad { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
+.offline { max-width: 1100px; margin: 0 auto 16px; padding: 12px 16px; border: 1px solid rgba(255,120,120,.4); border-radius: var(--radius-sm); background: var(--bad-bg); color: var(--bad); font-size: 14px; }
+.offline[hidden] { display: none; }
 
 .table-wrap { background: rgba(0,0,0,.55); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -161,6 +163,7 @@ td.time { white-space: nowrap; }
 </header>
 
 <main class="main">
+  <div class="offline" id="offline" role="status" hidden>Disconnected. agentleash has stopped or the connection dropped. Calls it was holding were denied when it stopped. This page reconnects by itself when it is running again.</div>
   <div class="stats" id="stats">
     <div class="stat"><span class="stat__k">Waiting</span><span class="stat__v" id="st-wait">0</span></div>
     <div class="stat"><span class="stat__k">Allowed</span><span class="stat__v ok" id="st-allow">0</span></div>
@@ -267,13 +270,25 @@ function renderPending(items) {
           h('button', { class: 'btn danger', type: 'button', text: 'Deny', onclick: () => decide(it.id, false) })))));
   }
 }
+let down = null, skipTicks = 0; /* null until the first answer, then true or false */
+function setDown(d) {
+  if (d === down) return;
+  down = d;
+  $('offline').hidden = !d;
+  $('dot').classList.toggle('off', d);
+  $('live-text').textContent = d ? 'Disconnected' : 'Live';
+  if (d) renderPending([]);
+}
 async function refreshPending() {
+  if (down && ++skipTicks < 5) return; /* retry every 5s while disconnected, not every second */
+  skipTicks = 0;
   try {
     const r = await fetch('/api/pending');
-    renderPending(await r.json());
-    $('dot').classList.remove('off'); $('live-text').textContent = 'Live';
+    const items = await r.json();
+    setDown(false);
+    renderPending(items);
   } catch (e) {
-    $('dot').classList.add('off'); $('live-text').textContent = 'Gateway not reachable';
+    setDown(true);
   }
 }
 
@@ -313,7 +328,9 @@ function drawRows() {
   }
 }
 async function loadActivity() {
-  const r = await fetch('/api/audit'); const j = await r.json();
+  if (down) return;
+  let j;
+  try { j = await (await fetch('/api/audit')).json(); } catch (e) { setDown(true); return; }
   entries = j.entries || [];
   const v = $('verify');
   if (j.enabled === false) { v.className = 'verify'; v.textContent = 'Audit log not enabled'; }
@@ -331,6 +348,7 @@ async function loadPolicy() {
 
 /* ----- stats (counts only, via textContent) ----- */
 async function loadStats() {
+  if (down) return;
   try {
     const j = await (await fetch('/api/audit')).json();
     const es = j.entries || [];
