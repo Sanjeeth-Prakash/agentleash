@@ -1,4 +1,4 @@
-/* agentleash landing page: motion and interaction. Plain JS, no dependencies, no network. */
+/* AgentLeash landing page: motion and interaction. Plain JS, no dependencies, no network. */
 (() => {
   'use strict';
   const root = document.documentElement;
@@ -159,7 +159,7 @@
     });
   });
 
-  /* ---------- live demo: same attack, with and without agentleash ---------- */
+  /* ---------- live demo: same attack, with and without AgentLeash ---------- */
   const demo = $('.demo');
   if (demo) {
     const log = $('.demo__log', demo);
@@ -245,7 +245,7 @@
       steps: [1, 2, 3, 4, 5].map((i) => ({ tool: 'send_email', to: 'team' + i + '@acme.com', subject: 'Update', note: i === 1 ? 'agent loops over every contact' : '' })) },
   };
   const SWITCHES = [
-    { id: 'on', label: 'agentleash is on' },
+    { id: 'on', label: 'AgentLeash is on' },
     { id: 'ask', label: 'Ask me before any email is sent' },
     { id: 'dom', label: 'Only allow recipients at @acme.com' },
     { id: 'taint', label: 'Block sends after suspicious content' },
@@ -254,7 +254,7 @@
   let scen = 'poisoned', run = 0, busy = false, waiting = null;
   const on = { on: false, ask: true, dom: true, taint: true, rate: true };
 
-  const toml = () => !on.on ? '# agentleash is off.\n# Every call goes straight to the tool.' :
+  const toml = () => !on.on ? '# AgentLeash is off.\n# Every call goes straight to the tool.' :
     'default = "deny"\n\n[tool.read_email]\naction = "allow"\n\n[tool.send_email]\naction = "' + (on.ask ? 'approve' : 'allow') + '"' +
     (on.dom ? '\narg_allow = { to = ["*@acme.com"] }' : '') + (on.rate ? '\nrate_limit_per_hour = ' + LIMIT : '') + (on.taint ? '\nwhen_tainted = "deny"' : '');
 

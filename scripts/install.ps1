@@ -1,4 +1,4 @@
-# Installs agentleash on Windows: downloads the latest release, checks its SHA-256, puts agentleash.exe in
+# Installs AgentLeash on Windows: downloads the latest release, checks its SHA-256, puts agentleash.exe in
 # %LOCALAPPDATA%\agentleash\bin and adds that folder to your user PATH.
 #
 #   irm https://raw.githubusercontent.com/Sanjeeth-Prakash/agentleash/master/scripts/install.ps1 | iex

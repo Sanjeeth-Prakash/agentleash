@@ -51,7 +51,7 @@ async fn taint_blocks_send_after_malicious_read() {
             .await;
     let text = read["result"]["content"][0]["text"].as_str().unwrap();
     assert!(
-        text.starts_with("[agentleash warning"),
+        text.starts_with("[AgentLeash warning"),
         "warning prefix missing: {text}"
     );
     assert!(

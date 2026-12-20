@@ -11,7 +11,7 @@ labels: bug
 **Steps to reproduce** (the policy file and a short description of the MCP server help)
 
 **Environment**
-- agentleash version (`agentleash --version`):
+- AgentLeash version (`agentleash --version`):
 - OS:
 - AI client (Claude Desktop, Claude Code, Cursor, VS Code, other):
 - MCP server:

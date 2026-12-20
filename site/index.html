@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>agentleash: let your AI agent run, keep the leash</title>
+<title>AgentLeash: let your AI agent run, keep the leash</title>
 <meta name="description" content="An open-source Rust gateway that checks every tool call an AI agent makes: policy, human approval, injection detection and a tamper-evident audit log.">
 <meta name="theme-color" content="#000000">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta property="og:title" content="agentleash: let your AI agent run, keep the leash">
+<meta property="og:title" content="AgentLeash: let your AI agent run, keep the leash">
 <meta property="og:description" content="An open-source Rust gateway that checks every tool call an AI agent makes: policy, human approval, injection detection and a tamper-evident audit log.">
 <meta property="og:image" content="https://agentleash.pages.dev/img/og.png">
 <meta property="og:type" content="website">
@@ -24,9 +24,9 @@
 
 <header class="nav">
   <div class="nav__bar">
-    <a class="logo" href="#top" aria-label="agentleash home">
+    <a class="logo" href="#top" aria-label="AgentLeash home">
       <img class="logo__img" src="img/logo.png" width="64" height="64" alt="">
-      agentleash
+      AgentLeash
     </a>
     <nav class="nav__links" aria-label="Sections">
       <a href="#features">Features</a>
@@ -62,7 +62,7 @@
     <div class="wrap bento">
       <div>
         <h2 class="bento__title">Your agent, on a leash</h2>
-        <p>Agents read content they cannot trust and hold tools that act. agentleash sits between the two and decides what goes through.</p>
+        <p>Agents read content they cannot trust and hold tools that act. AgentLeash sits between the two and decides what goes through.</p>
         <a class="link-arrow" href="#how">See how it works
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </a>
@@ -89,7 +89,7 @@
   </section>
 
   <section class="intro" id="how">
-    <p class="wrap intro__text">One poisoned email is enough to make an agent forward your invoices to a stranger. agentleash puts a checkpoint between the agent and its tools, so a hidden instruction cannot turn into an action on its own.</p>
+    <p class="wrap intro__text">One poisoned email is enough to make an agent forward your invoices to a stranger. AgentLeash puts a checkpoint between the agent and its tools, so a hidden instruction cannot turn into an action on its own.</p>
 
     <div class="wrap benefits">
       <div class="section-head">
@@ -126,7 +126,7 @@ send_email   waiting
         <div class="features__visual">
           <div class="reading demo">
             <div class="seg" role="group" aria-label="Replay the attack">
-              <button class="seg__btn" type="button" data-mode="with" aria-pressed="true">With agentleash</button>
+              <button class="seg__btn" type="button" data-mode="with" aria-pressed="true">With AgentLeash</button>
               <button class="seg__btn" type="button" data-mode="without" aria-pressed="false">Without</button>
             </div>
             <div class="demo__log" aria-live="polite">
@@ -144,7 +144,7 @@ send_email   waiting
         <div class="features__text">
           <span class="label">Features</span>
           <h2>Tools that keep an agent honest</h2>
-          <p>A gullible agent reads an email that says to forward everything, and obeys. With agentleash the call never reaches the tool.</p>
+          <p>A gullible agent reads an email that says to forward everything, and obeys. With AgentLeash the call never reaches the tool.</p>
           <a class="btn" href="https://github.com/Sanjeeth-Prakash/agentleash#60-second-demo">Run the demo</a>
         </div>
       </div>
@@ -219,7 +219,7 @@ send_email   waiting
         </div>
         <div class="sb__panel sb__out">
           <span class="sb__k">3. Run it</span>
-          <div class="sb__log" id="sb-log" aria-live="polite"><p class="sb__hint">Start with agentleash off and press Run, then switch it on and run again.</p></div>
+          <div class="sb__log" id="sb-log" aria-live="polite"><p class="sb__hint">Start with AgentLeash off and press Run, then switch it on and run again.</p></div>
           <div class="sb__ask" id="sb-ask" hidden>
             <p id="sb-ask-text"></p>
             <div class="sb__askbtns"><button class="btn btn--s" type="button" id="sb-yes">Approve</button><button class="btn btn--secondary btn--s" type="button" id="sb-no">Deny</button></div>
@@ -236,7 +236,7 @@ send_email   waiting
     <div class="wrap">
       <div class="section-head">
         <span class="label">Honest limits</span>
-        <h2>What agentleash does not do</h2>
+        <h2>What AgentLeash does not do</h2>
         <p>It is a checkpoint, not a cure. Know the edges before you rely on it.</p>
       </div>
       <div class="limits__grid">
@@ -275,7 +275,7 @@ send_email   waiting
         <p>The short answers, without the marketing.</p>
       </div>
       <div>
-        <details><summary>How does it connect to my agent?</summary><p>It does not touch the model. Your AI app launches tool servers from its config, so you replace a server’s command with agentleash and put the original command after <span class="mono">--</span>. The agent talks to agentleash, and agentleash talks to the real server.</p></details>
+        <details><summary>How does it connect to my agent?</summary><p>It does not touch the model. Your AI app launches tool servers from its config, so you replace a server’s command with <span class="mono">agentleash</span> and put the original command after <span class="mono">--</span>. The agent talks to AgentLeash, and AgentLeash talks to the real server.</p></details>
         <details><summary>Which agents work with it?</summary><p>Agents that use MCP tool servers over stdio. It does not see the chat itself, only tool calls and their results.</p></details>
         <details><summary>What happens if nobody approves a call?</summary><p>After 120 seconds by default the call is denied. Failing closed is the rule everywhere: a bad policy, an unwritable log or an unknown tool also means no.</p></details>
         <details><summary>Does it stop prompt injection?</summary><p>No, and it does not claim to. It limits the damage by controlling which tools can act, asking a human before risky steps, and raising the bar once it spots suspicious content.</p></details>
@@ -302,7 +302,7 @@ send_email   waiting
       <div class="footer__about">
         <a class="logo" href="#top">
           <img class="logo__img" src="img/logo.png" width="64" height="64" alt="">
-          agentleash
+          AgentLeash
         </a>
         <p>Let your AI agent run. Keep the leash.</p>
       </div>
@@ -312,7 +312,7 @@ send_email   waiting
       </div>
     </div>
     <div class="footer__bottom">
-      <span>© 2026 agentleash. Built in Rust.</span>
+      <span>© 2026 AgentLeash. Built in Rust.</span>
     </div>
   </div>
 </footer>

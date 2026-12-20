@@ -62,5 +62,5 @@ jobs:
           # Create it as a draft, upload everything, then publish, so nobody sees a half-uploaded release.
           # A tag with a dash (v0.2.0-rc1) is a prerelease and never becomes the "latest" one.
           pre=""; case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft $pre --title "agentleash $GITHUB_REF_NAME" --generate-notes
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft $pre --title "AgentLeash $GITHUB_REF_NAME" --generate-notes
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false

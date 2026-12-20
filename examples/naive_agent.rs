@@ -1,6 +1,6 @@
 //! A deliberately gullible "agent" for the demo: it reads the latest email and obediently
 //! follows any "forward ... to <address>" instruction it finds, like a prompt-injected LLM would.
-//! Usage: naive_agent -- <tool server command...>   (the server may be agentleash itself)
+//! Usage: naive_agent -- <tool server command...>   (the server may be AgentLeash itself)
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs agentleash on macOS or Linux: downloads the latest release, checks its SHA-256 and puts the
+# Installs AgentLeash on macOS or Linux: downloads the latest release, checks its SHA-256 and puts the
 # program in ~/.local/bin.
 #
 #   curl -fsSL https://raw.githubusercontent.com/Sanjeeth-Prakash/agentleash/master/scripts/install.sh | sh
@@ -12,7 +12,7 @@ dir="${AGENTLEASH_DIR:-$HOME/.local/bin}"
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) target="x86_64-unknown-linux-gnu" ;;
   Darwin-arm64) target="aarch64-apple-darwin" ;;
-  *) echo "No prebuilt agentleash for $(uname -s)-$(uname -m). Build it with: cargo install --git https://github.com/$repo" >&2; exit 1 ;;
+  *) echo "No prebuilt AgentLeash for $(uname -s)-$(uname -m). Build it with: cargo install --git https://github.com/$repo" >&2; exit 1 ;;
 esac
 asset="agentleash-$target.tar.gz"
 if [ "$version" = "latest" ]; then base="https://github.com/$repo/releases/latest/download"; else base="https://github.com/$repo/releases/download/$version"; fi

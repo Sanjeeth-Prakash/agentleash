@@ -1,6 +1,6 @@
-//! Windows only: ties the tool server (and everything it starts) to agentleash's lifetime.
+//! Windows only: ties the tool server (and everything it starts) to AgentLeash's lifetime.
 //!
-//! The child is put in a job object marked "kill on close". When agentleash exits, however it
+//! The child is put in a job object marked "kill on close". When AgentLeash exits, however it
 //! exits (even if it is force-killed), Windows closes the job handle and ends the whole process
 //! tree, so no `npx` or `.cmd` wrapper can leave a server running in the background.
 

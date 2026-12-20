@@ -148,7 +148,7 @@ fn is_blocked(v: &Value) -> bool {
     v["result"]["isError"] == true
         && v["result"]["content"][0]["text"]
             .as_str()
-            .is_some_and(|t| t.starts_with("Blocked by agentleash"))
+            .is_some_and(|t| t.starts_with("Blocked by AgentLeash"))
 }
 
 fn call(id: i64, name: &str, args: Value) -> Value {
@@ -747,7 +747,7 @@ when_tainted = "deny"
         assert!(r2["result"]["content"][0]["text"]
             .as_str()
             .unwrap()
-            .starts_with("[agentleash warning"));
+            .starts_with("[AgentLeash warning"));
         assert!(q.decide(pid, true));
         let r1 = recv_id(&mut client, 1).await;
         // BUG: taint is evaluated once, before the wait; an approval granted after tainting still forwards the call.

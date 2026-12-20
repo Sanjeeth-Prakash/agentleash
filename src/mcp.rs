@@ -1,4 +1,4 @@
-//! Helpers for the small part of MCP (JSON-RPC 2.0 over stdio) that agentleash cares about.
+//! Helpers for the small part of MCP (JSON-RPC 2.0 over stdio) that AgentLeash cares about.
 
 use serde_json::{json, Value};
 
@@ -37,7 +37,7 @@ pub fn blocked_response(id: &Value, reason: &str) -> String {
         "id": id,
         "result": {
             "isError": true,
-            "content": [{ "type": "text", "text": format!("Blocked by agentleash: {reason}") }]
+            "content": [{ "type": "text", "text": format!("Blocked by AgentLeash: {reason}") }]
         }
     })
     .to_string()
@@ -96,7 +96,7 @@ mod tests {
         assert_eq!(v["result"]["isError"], true);
         assert_eq!(
             v["result"]["content"][0]["text"],
-            "Blocked by agentleash: nope"
+            "Blocked by AgentLeash: nope"
         );
     }
 }

@@ -1,6 +1,6 @@
 # Quickstart (Windows, about 5 minutes)
 
-agentleash sits between your AI client (Claude Desktop, Claude Code, Cursor, VS Code) and its local MCP
+AgentLeash sits between your AI client (Claude Desktop, Claude Code, Cursor, VS Code) and its local MCP
 servers. Reads go through, risky actions wait for you, everything is logged.
 
 ## 1. Install
@@ -43,14 +43,14 @@ Open the `.policy.toml` file `wrap` printed. For each tool:
   recognised: `action = "approve"` and `when_tainted = "deny"`.
 - `default = "approve"`: a tool not listed also waits for you.
 
-`when_tainted = "deny"` means: once agentleash has seen a tool result that looks like a prompt injection (hidden
+`when_tainted = "deny"` means: once AgentLeash has seen a tool result that looks like a prompt injection (hidden
 Unicode, "ignore previous instructions", "send everything to <address>"), those tools are blocked for the rest of
 that session. The scanner is a heuristic, so edit the policy for anything that matters. You can add
 `arg_allow = { to = ["*@acme.com"] }` and `rate_limit_per_hour = 5`; see the README's policy reference.
 
 ## 4. When a call needs approval
 
-The agent's call is held. agentleash shows a desktop notification ("agentleash needs your approval"); it names
+The agent's call is held. AgentLeash shows a desktop notification ("AgentLeash needs your approval"); it names
 the tool, never the arguments. Click it, or open the server's page (`http://127.0.0.1:7878/` by default), to see
 the exact arguments and press **Approve** or **Deny**. No answer within 120 seconds means deny. Other traffic is
 not blocked while one call waits. Even after you approve, the call is re-checked (taint, allowed arguments, rate
@@ -108,5 +108,5 @@ Say Claude Desktop has this in `%APPDATA%\Claude\claude_desktop_config.json` (ne
 
 ## Limits to remember
 
-agentleash only sees MCP over stdio. It cannot stop an agent that has a shell or direct web access, and it cannot
+AgentLeash only sees MCP over stdio. It cannot stop an agent that has a shell or direct web access, and it cannot
 make you read what you approve. See "Threat model and honest limits" in the README.

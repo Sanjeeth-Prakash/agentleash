@@ -1,4 +1,4 @@
-/* agentleash 3D mark: a chrome shield with a floating leash ring, drawn with plain canvas 2D (no libraries, no requests).
+/* AgentLeash 3D mark: a chrome shield with a floating leash ring, drawn with plain canvas 2D (no libraries, no requests).
    AL3D.draw(ctx, w, h, { yaw, pitch, scale, cx, cy }) draws one frame; the site spins `yaw`, the exporter fixes it. */
 (() => {
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

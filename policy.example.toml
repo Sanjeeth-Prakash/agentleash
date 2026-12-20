@@ -1,4 +1,4 @@
-# agentleash policy. Tools not listed here follow `default`.
+# AgentLeash policy. Tools not listed here follow `default`.
 default = "deny"            # allow | deny | approve
 
 [tool.read_email]

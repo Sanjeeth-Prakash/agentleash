@@ -134,7 +134,7 @@ impl AuditLog {
         let file = opts.open(path).map_err(|e| {
             if e.raw_os_error() == Some(32) {
                 anyhow::anyhow!(
-                    "audit log {} is already in use by another agentleash; give each one its own --audit file",
+                    "audit log {} is already in use by another AgentLeash; give each one its own --audit file",
                     path.display()
                 )
             } else {
@@ -144,7 +144,7 @@ impl AuditLog {
         #[cfg(unix)]
         if let Err(std::fs::TryLockError::WouldBlock) = file.try_lock() {
             anyhow::bail!(
-                "audit log {} is already in use by another agentleash; give each one its own --audit file",
+                "audit log {} is already in use by another AgentLeash; give each one its own --audit file",
                 path.display()
             );
         }

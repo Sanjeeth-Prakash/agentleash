@@ -1,6 +1,6 @@
 # Security policy
 
-agentleash is a security tool, so reports about it are taken seriously.
+AgentLeash is a security tool, so reports about it are taken seriously.
 
 ## Reporting a vulnerability
 
@@ -33,7 +33,7 @@ A report is in scope if it shows that, with a valid policy:
 - **Audit tampering that goes undetected in the middle:** editing, reordering or deleting entries other than the
   trailing ones, such that `agentleash verify` still says the chain is intact.
 - **Approval page abuse:** a web page on another origin, or another host name, being able to approve or deny calls.
-- Anything else that lets a call skip the policy, or that makes agentleash fail open instead of closed.
+- Anything else that lets a call skip the policy, or that makes AgentLeash fail open instead of closed.
 
 ## Documented limitations (not vulnerabilities)
 
@@ -42,15 +42,15 @@ will be closed with a pointer there:
 
 - The injection scanner is a heuristic tripwire. Rephrased text, paraphrases, look-alike letters, base64, or a
   phrase split across two separate results can evade it. The policy rules are the real protection.
-- agentleash only sees MCP over stdio. A shell, direct HTTP requests or any other route the agent has is not covered.
+- AgentLeash only sees MCP over stdio. A shell, direct HTTP requests or any other route the agent has is not covered.
   Remote (HTTP) MCP servers are not wrapped yet.
 - The audit log detects tampering but cannot prove completeness: removing the last entries leaves a valid chain.
 - The audit hashes are unkeyed. Someone who can rewrite the whole file can forge a consistent chain, and a plain
   SHA-256 lets guesses about arguments be checked.
 - The approval page is local only, but anyone with access to your machine's loopback interface can use it.
   Approval ids are sequential.
-- agentleash does not judge the meaning of an approval: approving a malicious call without reading it is not a bug.
+- AgentLeash does not judge the meaning of an approval: approving a malicious call without reading it is not a bug.
 - `arg_allow` only checks the arguments you list. Unlisted arguments (such as `bcc`) are not constrained.
 - Path rules are checked on the text, not on the disk: symlinks and short names are not resolved.
-- Taint and rate limits last for one agentleash process; reconnecting starts a fresh session.
+- Taint and rate limits last for one AgentLeash process; reconnecting starts a fresh session.
 - The Windows program is not code-signed yet.

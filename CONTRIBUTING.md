@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. agentleash is a small Rust program; keep changes small and tested.
+Thanks for helping. AgentLeash is a small Rust program; keep changes small and tested.
 
 ## Build and test
 

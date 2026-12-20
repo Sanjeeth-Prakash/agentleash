@@ -1,4 +1,4 @@
-//! `agentleash wrap` / `unwrap`: put agentleash in front of the MCP servers in an AI client's
+//! `agentleash wrap` / `unwrap`: put AgentLeash in front of the MCP servers in an AI client's
 //! config (and take it out again), with a starter policy written from each server's real tool list.
 
 use serde_json::{json, Value};
@@ -115,7 +115,7 @@ fn toml_basic_string(t: &str) -> String {
 
 #[derive(Debug, Clone)]
 pub struct WrapOptions {
-    /// Full path of the agentleash program to put in the client's config.
+    /// Full path of the AgentLeash program to put in the client's config.
     pub exe: String,
     /// Where policies and audit logs live.
     pub data_dir: PathBuf,
@@ -125,7 +125,7 @@ pub struct WrapOptions {
     pub only: Vec<String>,
     /// Each wrapped server gets its own approval port, counting up from here.
     pub first_port: u16,
-    /// Ports other configs already use (the page of a running agentleash would clash).
+    /// Ports other configs already use (the page of a running AgentLeash would clash).
     pub avoid_ports: Vec<u16>,
 }
 
@@ -194,7 +194,7 @@ pub fn backup_path(path: &std::path::Path) -> PathBuf {
     candidate
 }
 
-/// True for a server entry that already runs through agentleash.
+/// True for a server entry that already runs through AgentLeash.
 pub fn is_wrapped(entry: &Value) -> bool {
     is_ours(entry)
 }
@@ -211,7 +211,7 @@ fn is_ours(entry: &Value) -> bool {
             .is_some_and(|a| a.first().and_then(|f| f.as_str()) == Some("run") && a.iter().any(|x| x == "--"))
 }
 
-/// Rewrites every stdio server under `root[key]` to run through agentleash. `tools_for(name, entry)`
+/// Rewrites every stdio server under `root[key]` to run through AgentLeash. `tools_for(name, entry)`
 /// supplies the tool names used to write each starter policy. Returns what was wrapped and the names
 /// of entries that were left alone (no `command`, such as remote URL servers).
 pub fn wrap_value(
@@ -281,7 +281,7 @@ pub fn wrap_value(
     (wrapped, skipped)
 }
 
-/// Puts the original command and arguments back for every server that agentleash wraps.
+/// Puts the original command and arguments back for every server that AgentLeash wraps.
 pub fn unwrap_value(root: &mut Value, key: &str, only: &[String]) -> Vec<String> {
     let mut restored = Vec::new();
     let Some(servers) = root.get_mut(key).and_then(|s| s.as_object_mut()) else {

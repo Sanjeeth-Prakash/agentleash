@@ -1,4 +1,4 @@
-# agentleash: a policy and approval gateway for AI agents (design)
+# AgentLeash: a policy and approval gateway for AI agents (design)
 
 Working name: `agentleash` (free on crates.io). Status: approved by Sanjeeth in conversation ("Ok start building"), 2026-12-18.
 

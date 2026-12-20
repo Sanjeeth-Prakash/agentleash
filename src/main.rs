@@ -46,7 +46,7 @@ enum Command {
         #[arg(last = true, required = true)]
         server_cmd: Vec<String>,
     },
-    /// Put agentleash in front of the MCP servers in your AI clients' configs (asks before changing anything).
+    /// Put AgentLeash in front of the MCP servers in your AI clients' configs (asks before changing anything).
     Wrap {
         /// Only these clients: claude-desktop, claude-code, cursor, vscode (default: every one found).
         #[arg(long = "client")]
@@ -224,7 +224,7 @@ async fn wrap_cmd(
         }
     }
     if wrapping && !no_probe && !yes {
-        println!("To write rules from each server's real tool list, agentleash starts each local server briefly.");
+        println!("To write rules from each server's real tool list, AgentLeash starts each local server briefly.");
         if !confirm("Start them now?") {
             no_probe = true;
             println!("Skipping that: every tool will need approval until you edit the policy.");
@@ -394,7 +394,7 @@ async fn main() -> anyhow::Result<()> {
                 server.await??;
                 bail!("approval server stopped unexpectedly");
             }
-            eprintln!("agentleash: approvals at http://{approval_addr}/");
+            eprintln!("AgentLeash: approvals at http://{approval_addr}/");
             let cfg = ProxyConfig {
                 server_cmd,
                 policy: Some(policy),

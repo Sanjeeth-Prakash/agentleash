@@ -25,7 +25,7 @@ pub fn message(tool: &str, waiting: usize) -> (String, String) {
     } else {
         format!("{waiting} calls are waiting, latest: `{clean}`. Click to review.")
     };
-    ("agentleash needs your approval".to_string(), body)
+    ("AgentLeash needs your approval".to_string(), body)
 }
 
 #[cfg(windows)]
@@ -80,7 +80,7 @@ pub fn desktop(title: &str, body: &str, url: &str) {
     }
 }
 
-/// Opens `url` in the default browser. Only ever called with agentleash's own loopback address.
+/// Opens `url` in the default browser. Only ever called with AgentLeash's own loopback address.
 pub fn open_browser(url: &str) {
     #[cfg(windows)]
     let cmd = Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn();
