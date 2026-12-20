@@ -11,10 +11,17 @@ fn isolate() -> (std::sync::MutexGuard<'static, ()>, tempfile::TempDir) {
     (g, dir)
 }
 
-fn inst(pid: u32, started: &str) -> Instance {
+/// Something listening on a port, so an instance on it counts as running.
+fn listener() -> (std::net::TcpListener, u16) {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    (l, port)
+}
+
+fn inst(pid: u32, port: u16, started: &str) -> Instance {
     Instance {
         pid,
-        port: 7000,
+        port,
         name: format!("srv{pid}"),
         policy: Some("p.toml".into()),
         audit: None,
@@ -31,7 +38,8 @@ fn data_dir_honours_env() {
 #[test]
 fn register_lists_and_drop_removes() {
     let (_g, dir) = isolate();
-    let me = inst(std::process::id(), "2026-12-20T00:00:00Z");
+    let (_l, port) = listener();
+    let me = inst(std::process::id(), port, "2026-12-20T00:00:00Z");
     let reg = register(&me).unwrap();
     assert_eq!(list_instances(), vec![me.clone()]);
     assert!(dir.path().join("instances").join(format!("{}.json", me.pid)).exists());
@@ -45,15 +53,28 @@ fn stale_and_garbage_files_are_deleted() {
     let inst_dir = dir.path().join("instances");
     std::fs::create_dir_all(&inst_dir).unwrap();
     // A pid that cannot be alive.
-    let dead = inst(4_294_967_000, "2026-12-20T00:00:00Z");
+    let dead = inst(4_294_967_000, 7000, "2026-12-20T00:00:00Z");
     std::fs::write(inst_dir.join("4294967000.json"), serde_json::to_string(&dead).unwrap()).unwrap();
     std::fs::write(inst_dir.join("junk.json"), "{not json").unwrap();
-    let _reg = register(&inst(std::process::id(), "2026-12-20T00:00:01Z")).unwrap();
+    let (_l, port) = listener();
+    let _reg = register(&inst(std::process::id(), port, "2026-12-20T00:00:01Z")).unwrap();
     let got = list_instances();
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].pid, std::process::id());
     assert!(!inst_dir.join("4294967000.json").exists());
     assert!(!inst_dir.join("junk.json").exists());
+}
+
+#[test]
+fn live_pid_with_nothing_listening_is_not_listed() {
+    let (_g, _dir) = isolate();
+    let port = {
+        let (l, p) = listener();
+        drop(l);
+        p
+    };
+    let _reg = register(&inst(std::process::id(), port, "2026-12-20T00:00:00Z")).unwrap();
+    assert!(list_instances().is_empty());
 }
 
 #[test]

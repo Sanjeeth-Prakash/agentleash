@@ -3,7 +3,7 @@
 
 #[cfg(not(windows))]
 fn main() {
-    println!("agentleash-app is only available on Windows for now. Use `agentleash dashboard` instead.");
+    println!("agentleash-app is only available on Windows for now. Run `agentleash run` and open the approval page it prints instead.");
 }
 
 #[cfg(windows)]

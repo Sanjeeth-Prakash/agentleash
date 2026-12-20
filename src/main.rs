@@ -205,24 +205,10 @@ async fn wrap_cmd(
         bail!("no AI client config found (looked for Claude Desktop, Claude Code, Cursor, VS Code). Use --config <file> to point at one.");
     }
     let exe = std::env::current_exe()?.to_string_lossy().into_owned();
-    let data_dir = {
-        let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from);
-        home.unwrap_or_else(|| PathBuf::from(".")).join(".agentleash")
-    };
+    let data_dir = agentleash::registry::data_dir();
     // Ports already taken by wrapped servers in any known client config, so none is handed out twice.
-    let mut avoid: Vec<u16> = Vec::new();
-    for c in known_clients() {
-        if let Ok(text) = std::fs::read_to_string(&c.path) {
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')) {
-                avoid.extend(agentleash::wrap::used_ports(&v, c.key));
-                if let Some(projects) = v.get("projects").and_then(|p| p.as_object()) {
-                    for pv in projects.values() {
-                        avoid.extend(agentleash::wrap::used_ports(pv, "mcpServers"));
-                    }
-                }
-            }
-        }
-    }
+    // That includes ports something is listening on right now (such as other running proxies).
+    let mut avoid: Vec<u16> = agentleash::clients::ports_in_use();
     if wrapping && !no_probe && !yes {
         println!("To write rules from each server's real tool list, AgentLeash starts each local server briefly.");
         if !confirm("Start them now?") {
@@ -311,7 +297,7 @@ async fn wrap_cmd(
         if wrapping {
             std::fs::create_dir_all(&data_dir)?;
             for w in &policies {
-                if !w.policy_path.exists() {
+                if agentleash::wrap::policy_needs_writing(&w.policy_path, &w.policy_text) {
                     std::fs::write(&w.policy_path, &w.policy_text)?;
                 }
             }
@@ -405,7 +391,7 @@ async fn main() -> anyhow::Result<()> {
             let name = policy_path
                 .file_stem()
                 .and_then(|s| s.to_str())
-                .map(str::to_string)
+                .map(|s| s.trim_end_matches(".policy").to_string())
                 .or_else(|| {
                     server_cmd
                         .first()

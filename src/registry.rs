@@ -106,7 +106,13 @@ pub fn list_instances() -> Vec<Instance> {
             continue; // locked or vanished: leave it alone
         };
         match serde_json::from_str::<Instance>(&text) {
-            Ok(inst) if pid_alive(inst.pid) => out.push(inst),
+            Ok(inst) if pid_alive(inst.pid) => {
+                // A reused pid with nothing listening on the port is not a running proxy: leave it out
+                // (the file stays; it is cleaned up once the pid is gone).
+                if port_listening(inst.port) {
+                    out.push(inst);
+                }
+            }
             _ => {
                 let _ = std::fs::remove_file(&path);
             }
@@ -114,6 +120,11 @@ pub fn list_instances() -> Vec<Instance> {
     }
     out.sort_by(|a, b| a.started.cmp(&b.started).then(a.pid.cmp(&b.pid)));
     out
+}
+
+fn port_listening(port: u16) -> bool {
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(300)).is_ok()
 }
 
 #[cfg(windows)]

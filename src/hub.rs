@@ -23,7 +23,7 @@ const MAX_BODY: usize = 64 * 1024;
 /// How long one proxy gets to answer before it is skipped.
 const PROXY_TIMEOUT: Duration = Duration::from_secs(3);
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; \
-                   img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
+                   font-src 'self' data:; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PendingItem {
@@ -37,6 +37,9 @@ pub struct PendingItem {
 
 type ShowCb = Arc<dyn Fn() + Send + Sync>;
 
+/// Counter and first-seen number of each held call.
+type SeenOrder = (u64, std::collections::HashMap<(u32, u64), u64>);
+
 /// Cheap to clone.
 #[derive(Clone)]
 pub struct Hub {
@@ -44,6 +47,8 @@ pub struct Hub {
     /// Port the hub listens on; set by [`serve`]. 0 = unknown (any port accepted for Host/Origin).
     port: Arc<AtomicU16>,
     show: Arc<Mutex<Option<ShowCb>>>,
+    /// Order in which each held call (pid, id) was first seen, so the list is oldest first across proxies.
+    seen: Arc<Mutex<SeenOrder>>,
 }
 
 impl Hub {
@@ -52,6 +57,7 @@ impl Hub {
             token: Arc::new(token),
             port: Arc::new(AtomicU16::new(0)),
             show: Arc::new(Mutex::new(None)),
+            seen: Arc::new(Mutex::new((0, std::collections::HashMap::new()))),
         }
     }
 
@@ -82,7 +88,19 @@ impl Hub {
             }
         }
         groups.sort_by_key(|(i, _)| *i);
-        groups.into_iter().flat_map(|(_, v)| v).collect()
+        let mut items: Vec<PendingItem> = groups.into_iter().flat_map(|(_, v)| v).collect();
+        let mut guard = self.seen.lock().unwrap();
+        let (next, seen) = &mut *guard;
+        let live: std::collections::HashSet<(u32, u64)> = items.iter().map(|p| (p.pid, p.id)).collect();
+        seen.retain(|k, _| live.contains(k));
+        for p in &items {
+            seen.entry((p.pid, p.id)).or_insert_with(|| {
+                *next += 1;
+                *next
+            });
+        }
+        items.sort_by_key(|p| seen.get(&(p.pid, p.id)).copied().unwrap_or(u64::MAX));
+        items
     }
 
     pub fn router(&self) -> Router {
@@ -329,6 +347,8 @@ async fn api_activity(Query(q): Query<HashMap<String, String>>) -> Json<Value> {
         ));
     }
     let ts = |e: &Value| e.get("ts").and_then(Value::as_str).unwrap_or("").to_string();
+    // Newest first; the sort is stable, so reverse first to put later entries of the same second ahead.
+    entries.reverse();
     entries.sort_by_key(|e| std::cmp::Reverse(ts(e)));
     entries.truncate(limit);
     chains.sort_by_key(|(pid, _)| *pid);

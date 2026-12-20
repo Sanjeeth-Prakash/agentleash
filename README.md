@@ -91,13 +91,30 @@ you download the `.exe` by hand. You can also build it yourself: `cargo install 
 Open **AgentLeash** from the Start menu. No commands needed:
 
 - **Connect:** lists your AI apps (Claude Desktop, Claude Code, Cursor, VS Code) and their tools. Press **Protect**
-  next to a tool, then restart that AI app. **Unprotect** puts it back exactly as it was.
+  next to a tool, then restart that AI app. **Unprotect** puts the original command back. The file is re-saved as plain pretty-printed JSON, so spacing can change. Every Protect and Unprotect leaves a backup copy next to the config file.
 - **Approvals:** when an AI app wants to do something risky, the app pops up on top of your other windows. Press
   **Approve** or **Deny**. Several waiting at once line up in one list, oldest first.
 - **Activity:** everything that was allowed, blocked or approved, across all protected tools.
 
 The app lives in the tray when closed, so approvals can still pop up. Desktop notifications still appear too. On
 macOS and Linux use the command line below and the browser page.
+
+![The AgentLeash app waiting for your answer](docs/img/app-approvals.png)
+
+| Connect | Activity |
+| --- | --- |
+| ![Connect screen](docs/img/app-connect.png) | ![Activity screen](docs/img/app-activity.png) |
+
+### Uninstall (Windows)
+
+Quit the app from its tray icon, press **Unprotect** next to each tool (or run `agentleash unwrap`), then run:
+
+```
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Sanjeeth-Prakash/agentleash/master/scripts/install.ps1))) -Uninstall
+```
+
+That removes both programs, the Start menu entry and the PATH entry. Your policies and audit logs stay in
+`~\.agentleash`; delete that folder too if you do not need them.
 
 ## One-command setup (command line)
 
@@ -108,14 +125,20 @@ agentleash unwrap     # restores the original commands (policies and audit logs 
 
 `wrap` starts each local MCP server once to read its real tool list, then writes a starter policy: tools that
 only read are allowed, anything that sends, changes or runs something waits for your approval, and those tools
-are blocked outright once suspicious content has been read. It backs up each config file first
-(`<file>.agentleash-backup-<time>`), leaves remote (URL) servers alone, and prints where to approve calls
-(each wrapped server gets its own page, starting at `http://127.0.0.1:7878/`). Restart the AI client afterwards.
+are blocked outright once suspicious content has been read. It asks before starting the servers, and `-y` skips
+both questions. It backs up each config file first (`<file>.agentleash-backup-<unix-seconds>`, with `-1`, `-2` added
+if one exists), leaves remote (URL) servers alone, and prints where to approve calls (each wrapped server gets its
+own page, starting at `http://127.0.0.1:7878/` and skipping ports already in use). If a policy file for a server
+already has rules, it is kept, never overwritten; delete it to get a fresh starter policy. Restart the AI client
+afterwards.
 
 When a call needs approval, AgentLeash shows a desktop notification (clicking it opens the approval page). It names
-only the tool, never the arguments. Turn it off with `--no-notify` on `run`, or add `--open-browser` to also open
-the page automatically.
-Use `--client`, `--server` or `--config <file>` to narrow it down, and `--no-probe` to skip reading tool lists.
+only the tool, never the arguments. Turn it off with `--no-notify` on `run`. `wrap` also adds `--open-browser` to
+every entry it writes: when a call starts waiting and nobody has the page open, AgentLeash shows the AgentLeash app
+(starting it if needed), or opens the page in your browser if the app is not installed next to `agentleash`.
+An unanswered call is denied after 120 seconds; change that with `--approval-timeout-secs <n>` on `run`.
+Use `--client`, `--server` or `--config <file>` (with `--key servers` for a VS Code style file) to narrow it down,
+and `--no-probe` to skip reading tool lists. The app also takes `--minimized` (start in the tray) and `--show`.
 
 ## Usage
 
@@ -125,9 +148,9 @@ cargo install --path .
 # wrap any MCP server (stdio):
 agentleash run --policy policy.toml --audit audit.jsonl -- <your-mcp-server-command>
 
-agentleash pending            # calls waiting for approval
-agentleash approve <id>
-agentleash deny <id>
+agentleash pending            # calls waiting for approval (add --approval-addr 127.0.0.1:7879 for other servers)
+agentleash approve <id>       # same --approval-addr option
+agentleash deny <id>          # same --approval-addr option
 agentleash verify audit.jsonl
 ```
 
@@ -221,8 +244,9 @@ MIT licensed.
 ## Not supported yet
 
 - Remote (HTTP) MCP servers: only local stdio servers are wrapped.
-- A Windows installer (`.msi`) and a Claude Desktop one-click extension (`.mcpb`). Today AgentLeash is a
-  command-line program (prebuilt release or `cargo install`).
+- A signed Windows installer (`.msi`) and a Claude Desktop one-click extension (`.mcpb`). Today you get a zip or the
+  install script, which contains `agentleash.exe` and the `agentleash-app.exe` window app.
+- The window app on macOS and Linux (they use the command line and the browser page).
 
 More: [docs/QUICKSTART.md](docs/QUICKSTART.md) (5-minute walkthrough), [CONTRIBUTING.md](CONTRIBUTING.md),
 [SECURITY.md](SECURITY.md) (how to report a vulnerability).

@@ -289,7 +289,8 @@ async fn dead_proxy_is_skipped_without_hanging() {
     assert_eq!(v[0]["server"], "live");
     assert!(t.elapsed() < std::time::Duration::from_secs(8), "took {:?}", t.elapsed());
     let (s, v) = post_api(addr, "/api/decide", &format!("{{\"pid\":{},\"id\":1,\"approve\":true}}", pids[0])).await;
-    assert_eq!((s, v["ok"].clone()), (502, json!(false)));
+    // A proxy whose port is not listening is not a running proxy any more.
+    assert_eq!((s, v["ok"].clone()), (404, json!(false)));
 }
 
 #[tokio::test]

@@ -65,6 +65,21 @@ pub fn classify(tool: &str) -> ToolClass {
 
 /// A starter policy: reads are allowed, everything else needs a human, and after suspicious content
 /// has been read the risky tools are blocked outright.
+/// Whether to write `new_text` to `path`: when the file is missing, or when it is only an untouched
+/// "approve everything" starter (nothing but comments and a `default` line, e.g. from `wrap --no-probe`)
+/// and the new text has real per-tool rules. A policy the person has edited is never replaced.
+pub fn policy_needs_writing(path: &std::path::Path, new_text: &str) -> bool {
+    let Ok(old) = std::fs::read_to_string(path) else {
+        return !path.exists();
+    };
+    let untouched = old
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .all(|l| l.starts_with("default"));
+    untouched && new_text.lines().any(|l| l.trim_start().starts_with("[tool"))
+}
+
 pub fn starter_policy(server: &str, tools: &[String]) -> String {
     // The server name only goes into a one-line comment, so strip anything that could end the line.
     let name: String = server.chars().filter(|c| !c.is_control()).take(80).collect();

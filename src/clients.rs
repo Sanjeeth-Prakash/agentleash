@@ -332,7 +332,7 @@ pub async fn protect_in(
     let (wrapped, _) = wrap::wrap_value(sec, key, &o, &mut |_, _| tools.clone());
     let w = wrapped.first().ok_or_else(|| anyhow!("`{server}` could not be protected (no command to wrap)"))?;
     std::fs::create_dir_all(&ctx.data_dir)?;
-    if !w.policy_path.exists() {
+    if wrap::policy_needs_writing(&w.policy_path, &w.policy_text) {
         std::fs::write(&w.policy_path, &w.policy_text)?;
     }
     let backup = save(&cfg.path, &root)?;
@@ -373,7 +373,7 @@ fn find_client(client: &str) -> anyhow::Result<ClientConfig> {
 }
 
 /// Ports used by already wrapped servers in any known client config.
-fn ports_in_use() -> Vec<u16> {
+pub fn ports_in_use() -> Vec<u16> {
     let mut avoid = Vec::new();
     for c in wrap::known_clients() {
         if let Ok(v) = read_json(&c.path) {
@@ -387,10 +387,19 @@ fn ports_in_use() -> Vec<u16> {
     }
     // Proxies running right now, and anything else already listening where we would pick.
     avoid.extend(crate::registry::list_instances().iter().map(|i| i.port));
-    avoid.extend((7878u16..7978).filter(|p| {
-        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], *p));
-        std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(40)).is_ok()
-    }));
+    // Probe the candidate ports in parallel (a closed port can take a moment to refuse on Windows).
+    let listening: Vec<u16> = std::thread::scope(|s| {
+        let handles: Vec<_> = (7878u16..7978)
+            .map(|p| {
+                s.spawn(move || {
+                    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], p));
+                    std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(150)).is_ok().then_some(p)
+                })
+            })
+            .collect();
+        handles.into_iter().filter_map(|h| h.join().ok().flatten()).collect()
+    });
+    avoid.extend(listening);
     avoid
 }
 

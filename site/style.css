@@ -371,3 +371,16 @@ details p { padding: 0 24px 22px; color: var(--grey); }
 .install .mono { color: var(--white); }
 .install .link { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 900px) { .install { padding-top: 72px; } .install__grid { grid-template-columns: minmax(0, 1fr); } }
+
+
+/* app showcase */
+.appshow { padding: 96px 16px 24px; }
+.appshow figure { margin: 0; min-width: 0; }
+.appshow img { display: block; width: 100%; height: auto; border: 1px solid var(--outline); border-radius: 14px; background: var(--black); }
+.appshow .appshow__main { margin: 56px auto 0; max-width: 980px; }
+.appshow .appshow__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 16px auto 0; max-width: 980px; }
+.appshow figcaption { padding: 16px 4px 0; display: grid; gap: 6px; }
+.appshow figcaption h3 { font-size: 22px; }
+.appshow figcaption p { color: var(--grey); }
+.appshow__note { margin: 32px auto 0; max-width: 720px; text-align: center; color: var(--grey); font-size: 15px; }
+@media (max-width: 760px) { .appshow { padding-top: 64px; } .appshow .appshow__row { grid-template-columns: minmax(0, 1fr); gap: 32px; } }

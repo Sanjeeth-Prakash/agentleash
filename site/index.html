@@ -16,9 +16,9 @@
 <meta name="twitter:image" content="https://agentleash.pages.dev/img/og.png">
 <link rel="preload" href="fonts/Geist.woff2" as="font" type="font/woff2" crossorigin>
 <script>document.documentElement.classList.add("js")</script>
-<link rel="stylesheet" href="style.css?v=20261220c">
-<script src="icon3d.js?v=20261220c" defer></script>
-<script src="main.js?v=20261220c" defer></script>
+<link rel="stylesheet" href="style.css?v=20261220f">
+<script src="icon3d.js?v=20261220f" defer></script>
+<script src="main.js?v=20261220f" defer></script>
 </head>
 <body>
 
@@ -29,6 +29,7 @@
       AgentLeash
     </a>
     <nav class="nav__links" aria-label="Sections">
+      <a href="#app">App</a>
       <a href="#features">Features</a>
       <a href="#sandbox">Try it</a>
       <a href="#how">How it works</a>
@@ -50,7 +51,7 @@
         Open-source agent safety
       </span>
       <h1>Let your AI agent run.<br>Keep the leash.</h1>
-      <p class="body-2">A small Rust gateway that checks every tool call your AI agent makes, asks you before anything risky, and records it all.</p>
+      <p class="body-2">A small Rust gateway that checks every tool call your AI agent makes, asks you before anything risky, and records it all. On Windows, it is an app: click to connect, click to approve.</p>
       <div class="hero__buttons">
         <a class="btn" href="#install">Get Started</a>
         <a class="btn btn--secondary" href="#features">Learn More</a>
@@ -80,10 +81,10 @@
       </div>
       <div>
         <h3 style="font-size:24px">Human approval</h3>
-        <p>Risky calls wait for you on a local page.</p>
+        <p>Risky calls wait for you in the Windows app, or on a local page.</p>
       </div>
       <div>
-        <span class="stat" data-count="153">153</span>
+        <span class="stat" data-count="179">179</span>
         <p>Automated tests, including end-to-end runs against the real program.</p>
       </div>
     </div>
@@ -110,7 +111,7 @@ when_tainted = "deny"</pre></div>
           <div class="card__visual"><pre class="code"><span class="k">127.0.0.1:7878</span>
 send_email   waiting
 <span class="good">Approve</span>   <span class="bad">Deny</span>   120s, then deny</pre></div>
-          <div class="card__body"><h5>A human approves</h5><p>Risky calls wait on a local dashboard. No answer means no.</p></div>
+          <div class="card__body"><h5>A human approves</h5><p>Risky calls wait for you in the app or on a local dashboard. No answer means no.</p></div>
         </article>
         <article class="card">
           <div class="card__visual"><pre class="code">$ agentleash verify audit.jsonl
@@ -118,6 +119,30 @@ send_email   waiting
           <div class="card__body"><h5>Everything is recorded</h5><p>A hash-chained log shows what was decided, and catches edits after the fact.</p></div>
         </article>
       </div>
+    </div>
+  </section>
+
+  <section class="appshow" id="app">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="label">The Windows app</span>
+        <h2>Click to connect. Click to approve.</h2>
+        <p>No config files and no commands. Pick the tools you want watched, and when an AI app wants to do something risky, the app pops up and waits for your answer.</p>
+      </div>
+      <figure class="appshow__main">
+        <img src="img/app-approvals.png" width="1086" height="753" alt="The AgentLeash app showing an email waiting for approval, with the message and its details, and Approve and Deny buttons" loading="lazy">
+      </figure>
+      <div class="appshow__row">
+        <figure>
+          <img src="img/app-connect.png" width="1086" height="753" alt="The Connect screen listing Claude Desktop and Claude Code tools, each with a Protect button" loading="lazy">
+          <figcaption><h3>Connect</h3><p>See your AI apps and their tools. Press Protect, restart the app, done. Unprotect puts everything back.</p></figcaption>
+        </figure>
+        <figure>
+          <img src="img/app-activity.png" width="1086" height="753" alt="The Activity screen listing allowed, blocked and approved tool calls, newest first" loading="lazy">
+          <figcaption><h3>Activity</h3><p>Every call that was allowed, blocked or approved, across all your protected tools, newest first.</p></figcaption>
+        </figure>
+      </div>
+      <p class="appshow__note">The app sits in your tray when closed, so approvals can still pop up. Windows today. On macOS and Linux, use the command line.</p>
     </div>
   </section>
 
@@ -156,7 +181,7 @@ send_email   waiting
         </div>
         <div class="fbox">
           <span class="fbox__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></svg></span>
-          <div><h4>Human approval</h4><p>Approve or deny from a local web page or the command line. Other traffic keeps flowing while a call waits, and silence counts as a no.</p></div>
+          <div><h4>Human approval</h4><p>Approve or deny from the AgentLeash app, a local web page or the command line. Other traffic keeps flowing while a call waits, and silence counts as a no.</p></div>
         </div>
         <div class="fbox">
           <span class="fbox__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg></span>
@@ -276,7 +301,7 @@ send_email   waiting
         <p>The short answers, without the marketing.</p>
       </div>
       <div>
-        <details><summary>How does it connect to my agent?</summary><p>It does not touch the model. Your AI app launches tool servers from its config, so you replace a server’s command with <span class="mono">agentleash</span> and put the original command after <span class="mono">--</span>. The agent talks to AgentLeash, and AgentLeash talks to the real server.</p></details>
+        <details><summary>How does it connect to my agent?</summary><p>It does not touch the model. Your AI app launches tool servers from its config, so a server’s command is replaced with <span class="mono">agentleash</span>, with the original command after <span class="mono">--</span>. The Windows app does that for you when you press Protect, and <span class="mono">agentleash wrap</span> does it from the command line. The agent talks to AgentLeash, and AgentLeash talks to the real server.</p></details>
         <details><summary>Which agents work with it?</summary><p>Agents that use MCP tool servers over stdio. It does not see the chat itself, only tool calls and their results.</p></details>
         <details><summary>What happens if nobody approves a call?</summary><p>After 120 seconds by default the call is denied. Failing closed is the rule everywhere: a bad policy, an unwritable log or an unknown tool also means no.</p></details>
         <details><summary>Does it stop prompt injection?</summary><p>No, and it does not claim to. It limits the damage by controlling which tools can act, asking a human before risky steps, and raising the bar once it spots suspicious content.</p></details>
@@ -290,18 +315,18 @@ send_email   waiting
       <div class="section-head">
         <span class="label">Install</span>
         <h2>Install it in one line</h2>
-        <p>One small program. No Rust, no build step, no account. Every download is checked against a published SHA-256.</p>
+        <p>Two small programs on Windows, one elsewhere. No Rust, no build step, no account. Every download is checked against a published SHA-256.</p>
       </div>
       <div class="install__grid">
         <div class="ibox">
           <h3>Windows</h3>
-          <p>Paste this in PowerShell:</p>
+          <p>Paste this in PowerShell. It installs the AgentLeash app and adds it to your Start menu:</p>
           <pre class="code">irm https://raw.githubusercontent.com/Sanjeeth-Prakash/agentleash/master/scripts/install.ps1 | iex</pre>
           <div class="ibox__actions">
             <button class="btn btn--s" type="button" data-copy>Copy</button>
             <a class="btn btn--secondary btn--s" href="https://github.com/Sanjeeth-Prakash/agentleash/releases/latest/download/agentleash-x86_64-pc-windows-msvc.zip">Download .zip</a>
           </div>
-          <p class="ibox__note">Or unzip the download and run <span class="mono">agentleash.exe wrap</span> from that folder.</p>
+          <p class="ibox__note">Or unzip the download anywhere and double-click <span class="mono">agentleash-app.exe</span>. Keep the two programs in the same folder.</p>
         </div>
         <div class="ibox">
           <h3>macOS and Linux</h3>
@@ -331,7 +356,7 @@ send_email   waiting
     <div class="wrap cta__box">
       <div>
         <h2>Ready to put a leash on your agent?</h2>
-        <p>Install it, wrap a tool server and watch the first risky call wait for you.</p>
+        <p>Install it, press Protect next to a tool and watch the first risky call wait for you.</p>
       </div>
       <a class="btn btn--l" href="https://github.com/Sanjeeth-Prakash/agentleash">Read the source</a>
     </div>

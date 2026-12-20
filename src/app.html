@@ -103,7 +103,7 @@ h1 { margin: 16px 0 8px; font-size: 40px; font-weight: 600; letter-spacing: -.03
 .pill.taint { background: var(--taint-bg); color: var(--taint); }
 .pill.dim { background: var(--white-10); color: var(--text-dim); }
 .q { color: var(--text-dim); margin: 0 0 6px; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .06em; font-size: 12px; }
-.why { margin: 0 0 16px; color: var(--text-dim); }
+.why { margin: 0 0 16px; color: var(--text-dim); overflow-wrap: anywhere; }
 .why b { color: var(--text); font-weight: 600; }
 pre { margin: 0 0 18px; padding: 14px 16px; background: rgba(255,255,255,.04); border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
 .actions { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -184,7 +184,7 @@ pre { margin: 0 0 18px; padding: 14px 16px; background: rgba(255,255,255,.04); b
   <main class="content" id="content">
     <div class="content-inner">
       <div class="banner bad" id="offline" role="alert" hidden>
-        <span>Can't reach AgentLeash. It may have stopped, or the connection dropped. Anything it was holding was denied.</span>
+        <span>Can't reach AgentLeash. It may have stopped, or the connection dropped. Calls that were already waiting keep waiting, and are denied automatically if nobody answers in time.</span>
         <button class="btn small" id="retry" type="button">Try again</button>
       </div>
 
@@ -237,7 +237,6 @@ pre { margin: 0 0 18px; padding: 14px 16px; background: rgba(255,255,255,.04); b
 window["__AL_TOKEN" + "__"] = "__AL_TOKEN__";
 (function () {
   var TOKEN = window["__AL_TOKEN" + "__"];
-  try { history.replaceState(null, "", "/"); } catch (e) {}
   var $ = function (id) { return document.getElementById(id); };
 
   // ---------- helpers (all hub data goes in through textContent) ----------
@@ -259,7 +258,7 @@ window["__AL_TOKEN" + "__"] = "__AL_TOKEN__";
     $("offline").hidden = ok;
     $("dot").classList.toggle("off", !ok);
     $("live-text").textContent = ok ? "Connected" : "Disconnected";
-    if (!ok) $("proxies").textContent = "";
+    if (!ok) { $("proxies").textContent = ""; lastPending = []; pendingSig = null; if (typeof renderPending === "function") renderPending([]); hadPending = false; }
   }
 
   function api(path, opts) {
@@ -317,11 +316,17 @@ window["__AL_TOKEN" + "__"] = "__AL_TOKEN__";
   var pendingSig = null, lastPending = [], busyKeys = {};
   function pkey(p) { return p.pid + ":" + p.id; }
 
+  // Show direction-changing and invisible control characters as visible \uXXXX so they cannot disguise text.
+  function safe(t) {
+    return String(t).replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\u061C\uFEFF]/g, function (c) {
+      return "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4);
+    });
+  }
   function prettyArgs(a) {
     var s;
     try { s = JSON.stringify(a === undefined ? {} : a, null, 2); } catch (e) { s = String(a); }
     if (s === undefined) s = "";
-    return s;
+    return safe(s);
   }
   // Never hide part of what is being approved: if it is too big to show in full, Approve stays off.
   var MAX_SHOWN = 200000;
@@ -364,14 +369,14 @@ window["__AL_TOKEN" + "__"] = "__AL_TOKEN__";
       var card = el("article", "card" + (idx === 0 ? " first" : ""));
       var head = el("div", "card-head");
       var left = el("div");
-      left.appendChild(el("div", "tool", p.tool));
-      left.appendChild(el("div", "from", "from " + srv));
+      left.appendChild(el("div", "tool", safe(p.tool)));
+      left.appendChild(el("div", "from", "from " + safe(srv)));
       head.appendChild(left);
       head.appendChild(el("span", "pill " + (idx === 0 ? "warn" : "dim"), idx === 0 ? "Next up" : "In line · #" + (idx + 1)));
       card.appendChild(head);
 
       var body = el("div", "card-body");
-      var why = el("p", "why"); why.appendChild(el("b", null, "Why it stopped: ")); why.appendChild(document.createTextNode(p.reason || "A rule says a person must approve this."));
+      var why = el("p", "why"); why.appendChild(el("b", null, "Why it stopped: ")); why.appendChild(document.createTextNode(safe(p.reason || "A rule says a person must approve this.")));
       body.appendChild(why);
       body.appendChild(el("div", "q", "What it wants to do (details)"));
       if (tooBig) body.appendChild(el("p", "why", "This request is too large to show in full, so it can only be denied."));
@@ -379,7 +384,9 @@ window["__AL_TOKEN" + "__"] = "__AL_TOKEN__";
 
       var acts = el("div", "actions");
       var ok = el("button", "btn primary big", busy ? "Working…" : "Approve"); ok.type = "button";
-      ok.setAttribute("data-key", k); ok.setAttribute("data-act", "approve"); ok.disabled = busy || tooBig;
+      ok.setAttribute("data-key", k); ok.setAttribute("data-act", "approve"); var young = Date.now() - firstSeen[k] < CLICK_GUARD_MS;
+      ok.disabled = busy || tooBig || young;
+      if (young) { setTimeout(function () { pendingSig = null; renderPending(lastPending); }, CLICK_GUARD_MS + 60); }
       ok.setAttribute("aria-label", "Approve " + p.tool + " from " + srv);
       var no = el("button", "btn danger big", "Deny"); no.type = "button";
       no.setAttribute("data-key", k); no.setAttribute("data-act", "deny"); no.disabled = busy;
@@ -419,7 +426,9 @@ window["__AL_TOKEN" + "__"] = "__AL_TOKEN__";
       .catch(function (e) {
         delete busyKeys[k]; pendingSig = null; renderPending(lastPending);
         if (isNet(e)) setConnected(false);
-        toast("Couldn't send your answer: " + (e.message || "that didn't work") + ". It may have already timed out.");
+        toast(e && e.http === 404
+          ? "That request is no longer waiting (it was already answered or timed out). Nothing was approved."
+          : "Couldn't send your answer: " + ((e && e.message) || "that didn't work") + " Nothing was approved.");
         pollPending();
       });
   }
@@ -569,15 +578,16 @@ window["__AL_TOKEN" + "__"] = "__AL_TOKEN__";
 
   function classify(e) {
     var d = String(e.decision || "").toLowerCase();
+    if (d === "needs_approval") return "other";
     if (/^allow(ed)?$/.test(d)) return "allowed";
     if (/(den|block|reject)/.test(d)) return "blocked";
-    if (/approv/.test(d)) return "approved";
+    if (/^approved$/.test(d)) return "approved";
     return "other";
   }
   var CLS = { allowed: ["ok", "Allowed"], blocked: ["bad", "Blocked"], approved: ["taint", "Approved"], other: ["dim", null] };
 
   function loadActivity() {
-    api("/api/activity?limit=300").then(function (r) {
+    api("/api/activity?limit=1000").then(function (r) {
       setConnected(true);
       activityData = r || { entries: [], chains: [] };
       renderActivity();
@@ -616,7 +626,7 @@ window["__AL_TOKEN" + "__"] = "__AL_TOKEN__";
       var c = CLS[classify(e)];
       li.appendChild(el("span", "pill " + c[0], c[1] || (e.decision || e.event || "—")));
       var what = el("div", "what");
-      what.appendChild(el("b", null, e.tool || e.event || "(unnamed)"));
+      what.appendChild(el("b", null, safe(e.tool || e.event || "(unnamed)")));
       var bits = [];
       if (e.server) bits.push("via " + e.server);
       if (e.rule) bits.push("rule " + e.rule);
