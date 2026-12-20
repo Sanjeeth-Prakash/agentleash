@@ -1,6 +1,22 @@
+
+const SECRET: &str = "test-secret-0123456789abcdef";
+
+/// Like the library's `http_request`, but always sends the per-run secret.
+async fn http_request(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    body: Option<&str>,
+    headers: &[(&str, &str)],
+) -> anyhow::Result<(u16, String)> {
+    let mut h = headers.to_vec();
+    h.push(("x-agentleash-secret", SECRET));
+    raw_request(addr, method, path, body, &h).await
+}
+
 mod common;
 
-use agentleash::approval::{http_request, serve_listener, ApprovalQueue, CSRF_HEADER};
+use agentleash::approval::{http_request as raw_request, serve_listener, ApprovalQueue, CSRF_HEADER};
 use agentleash::audit::AuditLog;
 use agentleash::policy::Policy;
 use agentleash::proxy::{run, ProxyConfig};
@@ -25,7 +41,7 @@ async fn setup(timeout_ms: u64) -> Setup {
     let queue = ApprovalQueue::new(Duration::from_millis(timeout_ms));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    tokio::spawn(serve_listener(queue.clone(), listener));
+    tokio::spawn(serve_listener(queue.clone(), listener, SECRET));
     let (client, gr, gw) = common::pair();
     let cfg = ProxyConfig {
         server_cmd: vec![common::fake_server()],

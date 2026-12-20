@@ -205,6 +205,14 @@ td.time { white-space: nowrap; }
 <div class="toast" id="toast" role="status"></div>
 
 <script>
+window["__AL_SECRET" + "__"] = "__AL_SECRET__";
+const AL_SECRET = window["__AL_SECRET" + "__"];
+function alFetch(path, init) {
+  init = init || {};
+  init.headers = Object.assign({ 'x-agentleash-secret': AL_SECRET }, init.headers || {});
+  init.cache = 'no-store';
+  return fetch(path, init);
+}
 // Everything that comes from the agent or a tool server is untrusted: it is only ever inserted
 // with textContent (through h()), never as HTML.
 function h(tag, props, ...kids) {
@@ -242,7 +250,7 @@ function toast(msg) {
 
 /* ----- approvals ----- */
 async function decide(id, approve) {
-  const r = await fetch('/api/decide/' + id, {
+  const r = await alFetch('/api/decide/' + id, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-agentleash': '1' },
     body: JSON.stringify({ approve }),
@@ -283,7 +291,7 @@ async function refreshPending() {
   if (down && ++skipTicks < 5) return; /* retry every 5s while disconnected, not every second */
   skipTicks = 0;
   try {
-    const r = await fetch('/api/pending');
+    const r = await alFetch('/api/pending');
     const items = await r.json();
     setDown(false);
     renderPending(items);
@@ -330,7 +338,7 @@ function drawRows() {
 async function loadActivity() {
   if (down) return;
   let j;
-  try { j = await (await fetch('/api/audit')).json(); } catch (e) { setDown(true); return; }
+  try { j = await (await alFetch('/api/audit')).json(); } catch (e) { setDown(true); return; }
   entries = j.entries || [];
   const v = $('verify');
   if (j.enabled === false) { v.className = 'verify'; v.textContent = 'Audit log not enabled'; }
@@ -341,7 +349,7 @@ async function loadActivity() {
 
 /* ----- policy ----- */
 async function loadPolicy() {
-  const j = await (await fetch('/api/policy')).json();
+  const j = await (await alFetch('/api/policy')).json();
   $('policy-path').textContent = j.enabled ? j.path : '';
   $('policy-text').textContent = j.enabled ? j.text : 'Policy view is not enabled.';
 }
@@ -350,7 +358,7 @@ async function loadPolicy() {
 async function loadStats() {
   if (down) return;
   try {
-    const j = await (await fetch('/api/audit')).json();
+    const j = await (await alFetch('/api/audit')).json();
     const es = j.entries || [];
     $('st-allow').textContent = es.filter(filters.allowed).length;
     $('st-block').textContent = es.filter(filters.blocked).length;
@@ -368,7 +376,7 @@ document.addEventListener('pointermove', (e) => {
 });
 
 /* ----- boot ----- */
-fetch('/api/status').then((r) => r.json()).then((s) => { $('version').textContent = 'v' + s.version; }).catch(() => {});
+alFetch('/api/status').then((r) => r.json()).then((s) => { $('version').textContent = 'v' + s.version; }).catch(() => {});
 refreshPending();
 loadStats();
 setInterval(refreshPending, 1000);

@@ -1,7 +1,7 @@
 //! The app's local hub: aggregates approvals and audit logs from every running proxy and serves the app page and
 //! API. See docs/superpowers/specs/2026-12-20-desktop-app-contract.md.
 
-use crate::approval::{http_request, CSRF_HEADER};
+use crate::approval::{http_request, CSRF_HEADER, SECRET_HEADER};
 use crate::registry::{self, Instance};
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Query, Request, State};
@@ -229,7 +229,7 @@ async fn proxy_call(
 ) -> Option<(u16, String)> {
     tokio::time::timeout(
         PROXY_TIMEOUT,
-        http_request(proxy_addr(inst), method, path, body, &[(CSRF_HEADER, "1")]),
+        http_request(proxy_addr(inst), method, path, body, &[(CSRF_HEADER, "1"), (SECRET_HEADER, inst.secret.as_str())]),
     )
     .await
     .ok()?

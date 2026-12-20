@@ -101,17 +101,29 @@ enum Command {
     },
 }
 
+/// The secret of the running proxy listening on `addr`, from its instance file.
+fn proxy_secret(addr: SocketAddr) -> anyhow::Result<String> {
+    agentleash::registry::secret_for_port(addr.port()).with_context(|| {
+        format!(
+            "no running AgentLeash proxy with an approval secret found for {addr}: it is not running, \
+             or it was started by an older version (restart it with this version)"
+        )
+    })
+}
+
 async fn decide(addr: SocketAddr, id: u64, approve: bool) -> anyhow::Result<()> {
+    let secret = proxy_secret(addr)?;
     let body = format!("{{\"approve\":{approve}}}");
     let (status, text) = approval::http_request(
         addr,
         "POST",
         &format!("/api/decide/{id}"),
         Some(&body),
-        &[(CSRF_HEADER, "1")],
+        &[(CSRF_HEADER, "1"), (approval::SECRET_HEADER, secret.as_str())],
     )
     .await?;
     match status {
+        401 => bail!("the proxy rejected the secret (it was restarted?); try again"),
         204 => {
             println!("{} call {id}", if approve { "approved" } else { "denied" });
             Ok(())
@@ -342,14 +354,16 @@ async fn main() -> anyhow::Result<()> {
             let audit_path = audit.clone();
             let policy = Policy::from_file(&policy)?;
             let audit = AuditLog::open(&audit)?;
+            let secret = approval::generate_secret()?;
             let queue = ApprovalQueue::new(Duration::from_secs(approval_timeout_secs));
             let info = approval::DashboardInfo {
                 audit_path: Some(audit_path.clone()),
                 policy_path: Some(policy_path.clone()),
                 timeout_secs: approval_timeout_secs,
+                secret: secret.clone(),
             };
             if !no_notify || open_browser {
-                let url = format!("http://{approval_addr}/");
+                let url = format!("http://{approval_addr}/?secret={secret}");
                 let last = std::sync::Mutex::new(None::<std::time::Instant>);
                 let watched = queue.clone();
                 queue.on_request(move |info, waiting| {
@@ -385,7 +399,7 @@ async fn main() -> anyhow::Result<()> {
                 server.await??;
                 bail!("approval server stopped unexpectedly");
             }
-            eprintln!("AgentLeash: approvals at http://{approval_addr}/");
+            eprintln!("AgentLeash: approvals at http://{approval_addr}/ (open it from the AgentLeash app or the notification: it needs this run's secret)");
             // Announce this proxy to the desktop app; the file is removed when the guard drops.
             // (process::exit below skips Drop, so we also remove it explicitly before exiting.)
             let name = policy_path
@@ -407,6 +421,7 @@ async fn main() -> anyhow::Result<()> {
                 policy: Some(policy_path.display().to_string()),
                 audit: Some(audit_path.display().to_string()),
                 started: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                secret: secret.clone(),
             }) {
                 Ok(r) => Some(r),
                 Err(e) => {
@@ -459,8 +474,15 @@ async fn main() -> anyhow::Result<()> {
             }
         },
         Command::Pending { approval_addr } => {
-            let (status, body) =
-                approval::http_request(approval_addr, "GET", "/api/pending", None, &[]).await?;
+            let secret = proxy_secret(approval_addr)?;
+            let (status, body) = approval::http_request(
+                approval_addr,
+                "GET",
+                "/api/pending",
+                None,
+                &[(approval::SECRET_HEADER, secret.as_str())],
+            )
+            .await?;
             if status != 200 {
                 bail!("unexpected response {status}");
             }

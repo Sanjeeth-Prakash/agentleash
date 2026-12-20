@@ -26,6 +26,24 @@ const MAX_WAITING: usize = 100;
 /// POST requests must carry this header. Browsers cannot add it cross-site without a CORS
 /// preflight, which this server never grants, so a random web page cannot approve calls.
 pub const CSRF_HEADER: &str = "x-agentleash";
+/// Every /api request must carry the per-run secret in this header.
+pub const SECRET_HEADER: &str = "x-agentleash-secret";
+
+/// A fresh random 256-bit secret (64 hex chars) from the OS CSPRNG.
+pub fn generate_secret() -> Result<String> {
+    let mut b = [0u8; 32];
+    getrandom::fill(&mut b).map_err(|e| anyhow::anyhow!("cannot get random bytes: {e}"))?;
+    Ok(hex::encode(b))
+}
+
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    let mut diff = (a.len() ^ b.len()) as u8;
+    let n = a.len().max(b.len());
+    for i in 0..n {
+        diff |= a.get(i).copied().unwrap_or(0) ^ b.get(i).copied().unwrap_or(0);
+    }
+    diff == 0
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -156,14 +174,14 @@ impl ApprovalQueue {
 }
 
 /// Binds `addr` (loopback only) and serves the approval page and API until the process ends.
-pub async fn serve(queue: Arc<ApprovalQueue>, addr: SocketAddr) -> Result<()> {
+pub async fn serve(queue: Arc<ApprovalQueue>, addr: SocketAddr, secret: &str) -> Result<()> {
     if !addr.ip().is_loopback() {
         bail!("approval server must bind to a loopback address, got {addr}");
     }
     let listener = TcpListener::bind(addr)
         .await
         .with_context(|| format!("cannot bind approval server on {addr}"))?;
-    serve_listener(queue, listener).await
+    serve_listener(queue, listener, secret).await
 }
 
 /// What the dashboard may show besides pending approvals.
@@ -172,12 +190,20 @@ pub struct DashboardInfo {
     pub audit_path: Option<PathBuf>,
     pub policy_path: Option<PathBuf>,
     pub timeout_secs: u64,
+    /// Per-run secret required on every /api request. Empty = every /api request is refused.
+    pub secret: String,
 }
 
 #[derive(Clone)]
 struct AppState {
     queue: Arc<ApprovalQueue>,
     info: Arc<DashboardInfo>,
+}
+
+#[derive(Clone)]
+struct Guard {
+    secret: Arc<String>,
+    port: u16,
 }
 
 impl axum::extract::FromRef<AppState> for Arc<ApprovalQueue> {
@@ -207,8 +233,16 @@ pub async fn serve_with_info(
     serve_listener_with_info(queue, listener, info).await
 }
 
-pub async fn serve_listener(queue: Arc<ApprovalQueue>, listener: TcpListener) -> Result<()> {
-    serve_listener_with_info(queue, listener, DashboardInfo::default()).await
+pub async fn serve_listener(
+    queue: Arc<ApprovalQueue>,
+    listener: TcpListener,
+    secret: &str,
+) -> Result<()> {
+    let info = DashboardInfo {
+        secret: secret.to_string(),
+        ..Default::default()
+    };
+    serve_listener_with_info(queue, listener, info).await
 }
 
 pub async fn serve_listener_with_info(
@@ -216,9 +250,14 @@ pub async fn serve_listener_with_info(
     listener: TcpListener,
     info: DashboardInfo,
 ) -> Result<()> {
-    if !listener.local_addr()?.ip().is_loopback() {
+    let local = listener.local_addr()?;
+    if !local.ip().is_loopback() {
         bail!("approval server must bind to a loopback address");
     }
+    let guard = Guard {
+        secret: Arc::new(info.secret.clone()),
+        port: local.port(),
+    };
     let app = Router::new()
         .route("/", get(page))
         .route("/api/pending", get(list_pending))
@@ -226,7 +265,7 @@ pub async fn serve_listener_with_info(
         .route("/api/audit", get(api_audit))
         .route("/api/policy", get(api_policy))
         .route("/api/decide/{id}", post(decide))
-        .layer(middleware::from_fn(check_host))
+        .layer(middleware::from_fn_with_state(guard, check_request))
         .layer(middleware::from_fn(security_headers))
         .with_state(AppState {
             queue,
@@ -252,6 +291,10 @@ async fn security_headers(req: Request, next: Next) -> Response {
         ),
     );
     h.insert(
+        "cache-control",
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    h.insert(
         "x-content-type-options",
         axum::http::HeaderValue::from_static("nosniff"),
     );
@@ -262,36 +305,43 @@ async fn security_headers(req: Request, next: Next) -> Response {
     resp
 }
 
-fn origin_is_loopback(origin: &str) -> bool {
-    let rest = origin
-        .strip_prefix("http://")
-        .or_else(|| origin.strip_prefix("https://"))
-        .unwrap_or("");
-    let host = if let Some(r) = rest.strip_prefix('[') {
-        r.split(']').next().unwrap_or("")
-    } else {
-        rest.split([':', '/']).next().unwrap_or("")
+/// `host` must be "127.0.0.1:<port>", "localhost:<port>" or "[::1]:<port>" with the port we are bound to.
+fn host_ok(host: &str, port: u16) -> bool {
+    let Some((name, p)) = host.rsplit_once(':') else {
+        return false;
     };
-    matches!(host, "127.0.0.1" | "localhost" | "::1")
+    matches!(name, "127.0.0.1" | "localhost" | "[::1]") && p.parse::<u16>().is_ok_and(|p| p == port)
 }
 
-/// Blocks DNS-rebinding: only requests addressed to a loopback host name are served.
-async fn check_host(req: Request, next: Next) -> Response {
-    let host = req
-        .headers()
-        .get("host")
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or("");
-    let name = if let Some(rest) = host.strip_prefix('[') {
-        rest.split(']').next().unwrap_or("")
-    } else {
-        host.split(':').next().unwrap_or("")
-    };
-    if matches!(name, "127.0.0.1" | "localhost" | "::1") {
-        next.run(req).await
-    } else {
-        (StatusCode::FORBIDDEN, "forbidden host").into_response()
+fn json_err(status: StatusCode, msg: &str) -> Response {
+    (status, Json(serde_json::json!({ "ok": false, "message": msg }))).into_response()
+}
+
+/// Host (DNS rebinding), Origin and, for /api, the per-run secret. No CORS headers are ever sent.
+async fn check_request(State(g): State<Guard>, req: Request, next: Next) -> Response {
+    let headers = req.headers();
+    let host = headers.get("host").and_then(|h| h.to_str().ok()).unwrap_or("");
+    if !host_ok(host, g.port) {
+        return json_err(StatusCode::FORBIDDEN, "forbidden host");
     }
+    if let Some(o) = headers.get("origin") {
+        let ok = o.to_str().is_ok_and(|o| {
+            o.strip_prefix("http://").is_some_and(|h| host_ok(h, g.port))
+        });
+        if !ok {
+            return json_err(StatusCode::FORBIDDEN, "forbidden origin");
+        }
+    }
+    if req.uri().path().starts_with("/api/") {
+        let given = headers
+            .get(SECRET_HEADER)
+            .map(|v| v.as_bytes())
+            .unwrap_or(b"");
+        if g.secret.is_empty() || !ct_eq(given, g.secret.as_bytes()) {
+            return json_err(StatusCode::UNAUTHORIZED, "missing or wrong secret");
+        }
+    }
+    next.run(req).await
 }
 
 async fn list_pending(State(q): State<Arc<ApprovalQueue>>) -> Json<Vec<PendingInfo>> {
@@ -310,13 +360,10 @@ async fn decide(
     headers: HeaderMap,
     Json(body): Json<DecideBody>,
 ) -> Response {
-    let foreign_origin = headers
-        .get("origin")
-        .is_some_and(|o| !o.to_str().is_ok_and(origin_is_loopback));
     let cross_site = headers
         .get("sec-fetch-site")
         .is_some_and(|s| s.as_bytes() == b"cross-site");
-    if foreign_origin || cross_site {
+    if cross_site {
         return (StatusCode::FORBIDDEN, "cross-site request refused").into_response();
     }
     if !headers.contains_key(CSRF_HEADER) {
@@ -329,8 +376,20 @@ async fn decide(
     }
 }
 
-async fn page() -> Html<&'static str> {
-    Html(PAGE)
+async fn page(
+    State(info): State<Arc<DashboardInfo>>,
+    axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>,
+) -> Response {
+    let given = q.get("secret").map(String::as_str).unwrap_or("");
+    if info.secret.is_empty() || !ct_eq(given.as_bytes(), info.secret.as_bytes()) {
+        return json_err(StatusCode::UNAUTHORIZED, "missing or wrong secret");
+    }
+    let mut resp = Html(PAGE.replace("__AL_SECRET__", &info.secret)).into_response();
+    resp.headers_mut().insert(
+        "cache-control",
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    resp
 }
 
 // The page is a static file. Everything an untrusted agent controls (tool names, arguments, results)

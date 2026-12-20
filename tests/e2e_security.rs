@@ -1077,6 +1077,8 @@ fn when_tainted_cannot_loosen_a_rule() {
 
 // ───────────────────────── 7. approval server ─────────────────────────
 
+const TEST_SECRET: &str = "test-secret-0123456789abcdef";
+
 async fn raw(
     addr: SocketAddr,
     method: &str,
@@ -1085,7 +1087,13 @@ async fn raw(
     body: Option<&str>,
 ) -> (u16, String, String) {
     let mut s = TcpStream::connect(addr).await.unwrap();
+    let path = if path == "/" {
+        format!("/?secret={TEST_SECRET}")
+    } else {
+        path.to_string()
+    };
     let mut req = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
+    req.push_str(&format!("x-agentleash-secret: {TEST_SECRET}\r\n"));
     for (k, v) in headers {
         req.push_str(&format!("{k}: {v}\r\n"));
     }
@@ -1116,7 +1124,7 @@ async fn approval_server() -> (Arc<ApprovalQueue>, SocketAddr) {
     let q = ApprovalQueue::new(Duration::from_secs(30));
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
-    tokio::spawn(serve_listener(q.clone(), l));
+    tokio::spawn(serve_listener(q.clone(), l, TEST_SECRET));
     (q, addr)
 }
 
@@ -1422,7 +1430,7 @@ async fn approval_server_refuses_non_loopback_bind() {
     guard(async {
         let q = ApprovalQueue::new(Duration::from_secs(1));
         for a in ["0.0.0.0:0", "[::]:0", "192.168.1.5:7902"] {
-            let r = agentleash::approval::serve(q.clone(), a.parse().unwrap()).await;
+            let r = agentleash::approval::serve(q.clone(), a.parse().unwrap(), TEST_SECRET).await;
             assert!(r.is_err(), "bound {a}");
         }
     })

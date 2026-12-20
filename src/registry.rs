@@ -13,6 +13,19 @@ pub struct Instance {
     pub policy: Option<String>,
     pub audit: Option<String>,
     pub started: String,
+    /// Per-run secret for the proxy's approval server (header x-agentleash-secret).
+    /// Absent in files written by older versions.
+    #[serde(default)]
+    pub secret: String,
+}
+
+/// The secret of the running proxy whose approval server listens on `port`, if any.
+pub fn secret_for_port(port: u16) -> Option<String> {
+    list_instances()
+        .into_iter()
+        .rev()
+        .find(|i| i.port == port && !i.secret.is_empty())
+        .map(|i| i.secret)
 }
 
 /// Written by the app while it runs, so proxies can reach it.

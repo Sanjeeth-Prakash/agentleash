@@ -26,6 +26,7 @@ fn inst(pid: u32, port: u16, started: &str) -> Instance {
         policy: Some("p.toml".into()),
         audit: None,
         started: started.into(),
+        secret: "s3cret".into(),
     }
 }
 
@@ -103,4 +104,22 @@ fn remove_hub_file_keeps_another_apps_file() {
     write_hub_file(&other).unwrap();
     remove_hub_file();
     assert_eq!(read_hub_file(), Some(other));
+}
+
+#[test]
+fn old_instance_file_without_secret_still_parses() {
+    let old = r#"{"pid":1,"port":2,"name":"x","policy":null,"audit":null,"started":"t"}"#;
+    let inst: Instance = serde_json::from_str(old).unwrap();
+    assert_eq!(inst.secret, "");
+}
+
+#[test]
+fn secret_for_port_finds_the_instance_secret() {
+    let (_g, _dir) = isolate();
+    let (_l, port) = listener();
+    let mut i = inst(std::process::id(), port, "2026-12-20T00:00:00Z");
+    i.secret = "abc123".into();
+    let _reg = register(&i).unwrap();
+    assert_eq!(secret_for_port(port).as_deref(), Some("abc123"));
+    assert_eq!(secret_for_port(port.wrapping_add(1)), None);
 }

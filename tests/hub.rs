@@ -70,6 +70,7 @@ async fn fake_proxy(pending: Value, audit: Value) -> (SocketAddr, Arc<Mutex<Vec<
             "/api/decide/{id}",
             post(|State(f): State<Fake>, headers: axum::http::HeaderMap, Path(id): Path<u64>, Json(b): Json<Value>| async move {
                 assert!(headers.contains_key("x-agentleash"));
+                assert_eq!(headers.get("x-agentleash-secret").map(|v| v.as_bytes()), Some(&b"hub-test-secret"[..]));
                 if id == 99 {
                     return StatusCode::NOT_FOUND;
                 }
@@ -92,6 +93,7 @@ fn add_instance(env: &mut Env, pid: u32, port: u16, name: &str, started: &str) {
         policy: None,
         audit: None,
         started: started.into(),
+        secret: "hub-test-secret".into(),
     };
     env.regs.push(register(&inst).unwrap());
 }

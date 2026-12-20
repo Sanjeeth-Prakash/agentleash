@@ -166,7 +166,7 @@ put the original command after `--`:
 
 ## Dashboard
 
-`agentleash run` also serves a local dashboard at **http://127.0.0.1:7878/** (change it with `--approval-addr`):
+`agentleash run` also serves a local dashboard on **127.0.0.1:7878** (change it with `--approval-addr`). Each run has its own secret key, so the page only opens from the link in the desktop notification or `--open-browser` (the plain address is refused). Use the Windows app, or `agentleash pending/approve/deny`, which find the key for you:
 
 ![Approvals: a send_email call waiting for a human decision](docs/img/dashboard-approvals.png)
 
@@ -226,8 +226,9 @@ when_tainted = "deny"               # replaces `action` once suspicious content 
   server is tied to AgentLeash with a job object, so force-killing AgentLeash also ends it.
 - **Known limitations (documented, not fixed):** the audit hashes are unkeyed (someone who can rewrite the whole
   file can forge a consistent chain, and a plain SHA-256 lets guesses about arguments be checked); approval ids
-  are sequential (the page is protected by a loopback bind, host check, `x-agentleash` header, origin check and
-  frame/CSP headers instead); the scanner does not catch paraphrases or look-alike letters.
+  are sequential (the approval server instead needs a random per-run secret key, and is protected by a loopback
+  bind, host check, `x-agentleash` header, origin check and frame/CSP headers; the key sits in your user profile, so
+  other programs running as you can still read it); the scanner does not catch paraphrases or look-alike letters.
 
 
 ## Development

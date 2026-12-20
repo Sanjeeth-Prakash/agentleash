@@ -1,5 +1,5 @@
 use agentleash::approval::{
-    http_request, serve, serve_listener, ApprovalQueue, Verdict, CSRF_HEADER,
+    http_request as raw_request, serve, serve_listener, ApprovalQueue, Verdict, CSRF_HEADER,
 };
 use agentleash::mcp::ToolCall;
 use serde_json::{json, Value};
@@ -7,6 +7,22 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
+
+
+const SECRET: &str = "test-secret-0123456789abcdef";
+
+/// Like the library's `http_request`, but always sends the per-run secret.
+async fn http_request(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    body: Option<&str>,
+    headers: &[(&str, &str)],
+) -> anyhow::Result<(u16, String)> {
+    let mut h = headers.to_vec();
+    h.push(("x-agentleash-secret", SECRET));
+    raw_request(addr, method, path, body, &h).await
+}
 
 fn call() -> ToolCall {
     ToolCall {
@@ -20,7 +36,7 @@ async fn start(timeout_ms: u64) -> (Arc<ApprovalQueue>, SocketAddr) {
     let q = ApprovalQueue::new(Duration::from_millis(timeout_ms));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    tokio::spawn(serve_listener(q.clone(), listener));
+    tokio::spawn(serve_listener(q.clone(), listener, SECRET));
     (q, addr)
 }
 
@@ -93,7 +109,7 @@ async fn no_answer_times_out() {
 #[tokio::test]
 async fn non_loopback_addr_rejected() {
     let q = ApprovalQueue::new(Duration::from_secs(1));
-    let err = serve(q, "0.0.0.0:0".parse().unwrap()).await.unwrap_err();
+    let err = serve(q, "0.0.0.0:0".parse().unwrap(), SECRET).await.unwrap_err();
     assert!(err.to_string().contains("loopback"), "{err}");
 }
 
@@ -171,7 +187,7 @@ async fn the_queue_knows_whether_the_page_is_being_watched() {
     assert!(!q.page_open_recently(Duration::from_secs(15)));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    tokio::spawn(serve_listener(q.clone(), listener));
+    tokio::spawn(serve_listener(q.clone(), listener, SECRET));
     http_request(addr, "GET", "/api/pending", None, &[]).await.unwrap();
     assert!(q.page_open_recently(Duration::from_secs(15)));
 }

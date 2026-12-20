@@ -1,14 +1,32 @@
-use agentleash::approval::{http_request, serve_listener_with_info, ApprovalQueue, DashboardInfo};
+use agentleash::approval::{http_request as raw_request, serve_listener_with_info, ApprovalQueue, DashboardInfo};
 use agentleash::audit::{args_sha256, AuditEntry, AuditLog};
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::net::TcpListener;
 
+
+const SECRET: &str = "test-secret-0123456789abcdef";
+
+/// Like the library's `http_request`, but always sends the per-run secret.
+async fn http_request(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    body: Option<&str>,
+    headers: &[(&str, &str)],
+) -> anyhow::Result<(u16, String)> {
+    let mut h = headers.to_vec();
+    h.push(("x-agentleash-secret", SECRET));
+    raw_request(addr, method, path, body, &h).await
+}
+
 async fn start(info: DashboardInfo) -> SocketAddr {
     let q = ApprovalQueue::new(Duration::from_secs(5));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
+    let mut info = info;
+    info.secret = SECRET.to_string();
     tokio::spawn(serve_listener_with_info(q, listener, info));
     addr
 }
@@ -112,7 +130,7 @@ async fn disabled_views_answer_cleanly_and_foreign_host_is_refused() {
 #[tokio::test]
 async fn page_is_served_with_security_headers_and_never_uses_inner_html() {
     let addr = start(DashboardInfo::default()).await;
-    let (s, body) = http_request(addr, "GET", "/", None, &[]).await.unwrap();
+    let (s, body) = http_request(addr, "GET", &format!("/?secret={SECRET}"), None, &[]).await.unwrap();
     assert_eq!(s, 200);
     assert!(body.contains("agentleash"));
     for banned in [
