@@ -59,7 +59,9 @@ will be closed with a pointer there:
 
 The Windows programs are not code-signed, so Windows SmartScreen may warn about them. `SHA256SUMS.txt` is
 published next to each release and the installers check it, but it comes from the same place as the download,
-so it guards against corruption, not against a compromised release. Get releases only from this repository.
+so it guards against corruption, not against a compromised release. From v0.2.3 each release file also has a
+GitHub build attestation. To check a download, run `gh attestation verify <file> -R Sanjeeth-Prakash/agentleash`.
+Get releases only from this repository.
 
 ## Scope
 

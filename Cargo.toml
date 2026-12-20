@@ -1,6 +1,6 @@
 [package]
 name = "agentleash"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
 description = "Policy, approval and audit gateway between AI agents and their MCP tools"
 license = "MIT"
