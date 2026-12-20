@@ -17,7 +17,7 @@ This is a small project. Responses and fixes are best effort, with no promised t
 
 | Version | Supported |
 |---|---|
-| 0.1.x | yes |
+| 0.2.x | yes |
 | anything older or unreleased branches | no |
 
 ## In scope
@@ -54,3 +54,16 @@ will be closed with a pointer there:
 - Path rules are checked on the text, not on the disk: symlinks and short names are not resolved.
 - Taint and rate limits last for one AgentLeash process; reconnecting starts a fresh session.
 - The Windows program is not code-signed yet.
+
+## What the downloads are
+
+The Windows programs are not code-signed, so Windows SmartScreen may warn about them. `SHA256SUMS.txt` is
+published next to each release and the installers check it, but it comes from the same place as the download,
+so it guards against corruption, not against a compromised release. Get releases only from this repository.
+
+## Scope
+
+AgentLeash judges `tools/call` requests only. Other MCP requests (`resources/read`, `prompts/get`,
+`completion/complete`) are passed through unchanged, so a server that exposes data as resources is not covered.
+The approval server needs a per-run secret that is stored in your user profile, so malware running as you can
+still read it.
