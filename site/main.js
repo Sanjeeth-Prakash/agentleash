@@ -347,3 +347,15 @@
   fit(); window.addEventListener('resize', fit);
   { const io = new IntersectionObserver(([e]) => { vis = e.isIntersecting; running = false; if (vis && !document.hidden) start(); }, { threshold: 0 }); let vis = true; io.observe(cv); start(); document.addEventListener('visibilitychange', () => { running = false; if (!document.hidden && vis) start(); }); }
 })();
+
+/* install: copy buttons */
+(() => {
+  for (const b of document.querySelectorAll('[data-copy]')) {
+    b.addEventListener('click', async () => {
+      const pre = b.closest('.ibox').querySelector('pre');
+      try { await navigator.clipboard.writeText(pre.textContent.trim()); b.textContent = 'Copied'; }
+      catch (e) { b.textContent = 'Select and copy'; }
+      setTimeout(() => { b.textContent = 'Copy'; }, 1800);
+    });
+  }
+})();

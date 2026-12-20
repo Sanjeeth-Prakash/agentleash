@@ -356,3 +356,18 @@ details p { padding: 0 24px 22px; color: var(--grey); }
 .nav__bar .btn { white-space: nowrap; flex: none; }
 @media (max-width: 640px) { .nav__links { display: none; } .nav__bar { max-width: 360px; } }
 
+/* install */
+.install { padding: 120px 16px 96px; }
+.install__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 48px; }
+.ibox { padding: 28px; border: 1px solid var(--outline); border-radius: 16px; background: var(--white-5); display: flex; flex-direction: column; align-items: flex-start; gap: 16px; min-width: 0; }
+.ibox h3 { font-size: 24px; }
+.ibox > p { color: var(--grey); }
+.ibox pre.code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ibox__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ibox__note { color: var(--grey); font-size: 14px; overflow-wrap: anywhere; }
+.install__next { margin-top: 16px; padding: 28px; border: 1px solid var(--outline); border-radius: 16px; display: grid; gap: 16px; }
+.install__next h3 { font-size: 24px; }
+.install__next ol { margin: 0; padding-left: 22px; display: grid; gap: 8px; color: var(--grey); }
+.install .mono { color: var(--white); }
+.install .link { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 900px) { .install { padding-top: 72px; } .install__grid { grid-template-columns: minmax(0, 1fr); } }

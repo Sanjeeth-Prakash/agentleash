@@ -16,9 +16,9 @@
 <meta name="twitter:image" content="https://agentleash.pages.dev/img/og.png">
 <link rel="preload" href="fonts/Geist.woff2" as="font" type="font/woff2" crossorigin>
 <script>document.documentElement.classList.add("js")</script>
-<link rel="stylesheet" href="style.css?v=20261220b">
-<script src="icon3d.js?v=20261220b" defer></script>
-<script src="main.js?v=20261220b" defer></script>
+<link rel="stylesheet" href="style.css?v=20261220c">
+<script src="icon3d.js?v=20261220c" defer></script>
+<script src="main.js?v=20261220c" defer></script>
 </head>
 <body>
 
@@ -34,6 +34,7 @@
       <a href="#how">How it works</a>
       <a href="#limits">Limits</a>
       <a href="#faq">FAQ</a>
+      <a href="#install">Install</a>
     </nav>
     <a class="btn" href="https://github.com/Sanjeeth-Prakash/agentleash">GitHub</a>
   </div>
@@ -51,7 +52,7 @@
       <h1>Let your AI agent run.<br>Keep the leash.</h1>
       <p class="body-2">A small Rust gateway that checks every tool call your AI agent makes, asks you before anything risky, and records it all.</p>
       <div class="hero__buttons">
-        <a class="btn" href="https://github.com/Sanjeeth-Prakash/agentleash">Get Started</a>
+        <a class="btn" href="#install">Get Started</a>
         <a class="btn btn--secondary" href="#features">Learn More</a>
       </div>
       <p class="hero__works">Works with any MCP client that launches a stdio tool server</p>
@@ -82,8 +83,8 @@
         <p>Risky calls wait for you on a local page.</p>
       </div>
       <div>
-        <span class="stat" data-count="85">85</span>
-        <p>End-to-end tests, run against the real binary.</p>
+        <span class="stat" data-count="153">153</span>
+        <p>Automated tests, including end-to-end runs against the real program.</p>
       </div>
     </div>
   </section>
@@ -284,13 +285,55 @@ send_email   waiting
     </div>
   </section>
 
+  <section class="install" id="install">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="label">Install</span>
+        <h2>Install it in one line</h2>
+        <p>One small program. No Rust, no build step, no account. Every download is checked against a published SHA-256.</p>
+      </div>
+      <div class="install__grid">
+        <div class="ibox">
+          <h3>Windows</h3>
+          <p>Paste this in PowerShell:</p>
+          <pre class="code">irm https://raw.githubusercontent.com/Sanjeeth-Prakash/agentleash/master/scripts/install.ps1 | iex</pre>
+          <div class="ibox__actions">
+            <button class="btn btn--s" type="button" data-copy>Copy</button>
+            <a class="btn btn--secondary btn--s" href="https://github.com/Sanjeeth-Prakash/agentleash/releases/latest/download/agentleash-x86_64-pc-windows-msvc.zip">Download .zip</a>
+          </div>
+          <p class="ibox__note">Or unzip the download and run <span class="mono">agentleash.exe wrap</span> from that folder.</p>
+        </div>
+        <div class="ibox">
+          <h3>macOS and Linux</h3>
+          <p>Paste this in a terminal:</p>
+          <pre class="code">curl -fsSL https://raw.githubusercontent.com/Sanjeeth-Prakash/agentleash/master/scripts/install.sh | sh</pre>
+          <div class="ibox__actions">
+            <button class="btn btn--s" type="button" data-copy>Copy</button>
+            <a class="btn btn--secondary btn--s" href="https://github.com/Sanjeeth-Prakash/agentleash/releases/latest/download/agentleash-aarch64-apple-darwin.tar.gz">Mac (Apple silicon)</a>
+            <a class="btn btn--secondary btn--s" href="https://github.com/Sanjeeth-Prakash/agentleash/releases/latest/download/agentleash-x86_64-unknown-linux-gnu.tar.gz">Linux (x86-64)</a>
+          </div>
+          <p class="ibox__note">Intel Macs: build it with <span class="mono">cargo install --git https://github.com/Sanjeeth-Prakash/agentleash</span>.</p>
+        </div>
+      </div>
+      <div class="install__next">
+        <h3>Then connect your AI app</h3>
+        <ol>
+          <li><span class="mono">agentleash wrap</span> finds Claude Desktop, Claude Code, Cursor and VS Code, shows what it will change, and asks first.</li>
+          <li>Restart your AI app.</li>
+          <li>When a tool call needs your approval, a page opens on your own computer. Approve or deny it there.</li>
+        </ol>
+        <p class="ibox__note">Undo it any time with <span class="mono">agentleash unwrap</span>. The Windows program is not code-signed yet, so SmartScreen may warn if you download the file by hand. <a class="link" href="https://github.com/Sanjeeth-Prakash/agentleash/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a> lists the checksums.</p>
+      </div>
+    </div>
+  </section>
+
   <section class="cta">
     <div class="wrap cta__box">
       <div>
         <h2>Ready to put a leash on your agent?</h2>
-        <p>Clone it, wrap a tool server and watch the first risky call wait for you.</p>
+        <p>Install it, wrap a tool server and watch the first risky call wait for you.</p>
       </div>
-      <a class="btn btn--l" href="https://github.com/Sanjeeth-Prakash/agentleash">Get Started</a>
+      <a class="btn btn--l" href="https://github.com/Sanjeeth-Prakash/agentleash">Read the source</a>
     </div>
   </section>
 
