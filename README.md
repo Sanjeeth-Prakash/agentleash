@@ -8,8 +8,8 @@
 
 AgentLeash is a small Rust gateway that sits between an AI agent and its tools (any
 [MCP](https://modelcontextprotocol.io) server over stdio). Every tool call and every tool result passes
-through it, so you decide what the agent may do, a human approves the risky steps, and everything is
-recorded in a tamper-evident log.
+through it, so you decide what the agent may do, a human approves the risky steps, and every tool-call decision
+and injection hit is recorded in a tamper-evident log (results and non-tool MCP requests are not).
 
 ```
  AI agent  ──►  agentleash  ──►  MCP tool server (email, calendar, files, ...)
@@ -124,8 +124,9 @@ agentleash unwrap     # restores the original commands (policies and audit logs 
 ```
 
 `wrap` starts each local MCP server once to read its real tool list, then writes a starter policy: tools that
-only read are allowed, anything that sends, changes or runs something waits for your approval, and those tools
-are blocked outright once suspicious content has been read. It asks before starting the servers, and `-y` skips
+only read local data are allowed, anything that sends, changes, runs a query or reaches the network (fetch, browse,
+search, query) waits for your approval, and even the allowed ones wait for approval once suspicious content has been read.
+Backups keep only your newest 3 per config file. It asks before starting the servers, and `-y` skips
 both questions. It backs up each config file first (`<file>.agentleash-backup-<unix-seconds>`, with `-1`, `-2` added
 if one exists), leaves remote (URL) servers alone, and prints where to approve calls (each wrapped server gets its
 own page, starting at `http://127.0.0.1:7878/` and skipping ports already in use). If a policy file for a server

@@ -173,13 +173,39 @@ impl ApprovalQueue {
     }
 }
 
+/// Binds `addr`. On Windows the socket is made exclusive first (`SO_EXCLUSIVEADDRUSE`), so another
+/// program cannot bind the same port and answer in our place.
+fn bind_exclusive(addr: SocketAddr) -> std::io::Result<TcpListener> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawSocket;
+        use windows_sys::Win32::Networking::WinSock::{setsockopt, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, SOCKET};
+        let socket = if addr.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
+        let on: u32 = 1;
+        // SAFETY: the socket handle is valid for the duration of the call and `on` outlives it.
+        let rc = unsafe {
+            setsockopt(socket.as_raw_socket() as SOCKET, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (&raw const on).cast(), 4)
+        };
+        if rc != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        socket.bind(addr)?;
+        socket.listen(1024)
+    }
+    #[cfg(not(windows))]
+    {
+        let std_listener = std::net::TcpListener::bind(addr)?;
+        std_listener.set_nonblocking(true)?;
+        TcpListener::from_std(std_listener)
+    }
+}
+
 /// Binds `addr` (loopback only) and serves the approval page and API until the process ends.
 pub async fn serve(queue: Arc<ApprovalQueue>, addr: SocketAddr, secret: &str) -> Result<()> {
     if !addr.ip().is_loopback() {
         bail!("approval server must bind to a loopback address, got {addr}");
     }
-    let listener = TcpListener::bind(addr)
-        .await
+    let listener = bind_exclusive(addr)
         .with_context(|| format!("cannot bind approval server on {addr}"))?;
     serve_listener(queue, listener, secret).await
 }
@@ -227,8 +253,7 @@ pub async fn serve_with_info(
     if !addr.ip().is_loopback() {
         bail!("approval server must bind to a loopback address, got {addr}");
     }
-    let listener = TcpListener::bind(addr)
-        .await
+    let listener = bind_exclusive(addr)
         .with_context(|| format!("cannot bind approval server on {addr}"))?;
     serve_listener_with_info(queue, listener, info).await
 }

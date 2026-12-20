@@ -75,6 +75,32 @@ fn read_json(path: &Path) -> anyhow::Result<Value> {
     })
 }
 
+/// True for an argument that looks like a package or script name (`@scope/pkg`, `server-filesystem`,
+/// `mcp-server.js`) and not like a URL, a `key=value` pair or a token.
+fn arg_is_showable(a: &str) -> bool {
+    if a.is_empty() || a.len() > 40 || a.starts_with('-') || a.contains('=') {
+        return false;
+    }
+    if !a.chars().all(|c| c.is_ascii_alphanumeric() || "_.@/-".contains(c)) {
+        return false;
+    }
+    let l = a.to_lowercase();
+    if ["ghp_", "gho_", "ghu_", "ghs_", "github_pat", "xox", "sk-", "akia", "eyj", "glpat", "npm_"]
+        .iter()
+        .any(|p| l.starts_with(p))
+    {
+        return false;
+    }
+    if ["token", "key", "secret", "password", "auth"].iter().any(|w| l.contains(w)) {
+        return false;
+    }
+    // Long, mixed letters and digits, no separators: looks like a token.
+    let plain = !a.contains(['.', '/', '-', '@']);
+    let has_letter = a.chars().any(|c| c.is_ascii_alphabetic());
+    let has_digit = a.chars().any(|c| c.is_ascii_digit());
+    !(a.len() >= 16 && plain && has_letter && has_digit)
+}
+
 /// Short, secret-free description of a server entry.
 fn describe(entry: &Value) -> String {
     fn short(s: &str) -> String {
@@ -101,12 +127,9 @@ fn describe(entry: &Value) -> String {
         Some(c) => {
             let base = c.rsplit(['/', '\\']).next().unwrap_or(&c).to_string();
             let mut out = short(&base);
-            // Arguments can carry secrets (tokens, keys); show only plain-looking ones.
-            let suspicious = ["token", "key", "secret", "password", "pass", "auth", "="];
-            for a in args.iter().filter(|a| {
-                let l = a.to_lowercase();
-                !a.starts_with('-') && a.len() <= 60 && !suspicious.iter().any(|s| l.contains(s))
-            }).take(2) {
+            // Arguments can carry secrets (tokens, keys, URLs with keys); show only ones that look like
+            // a package or script name.
+            for a in args.iter().filter(|a| arg_is_showable(a)).take(2) {
                 out.push(' ');
                 out.push_str(&short(a.rsplit(['/', '\\']).next().filter(|s| !s.is_empty()).unwrap_or(a)));
             }
@@ -243,15 +266,10 @@ fn save(path: &Path, root: &Value) -> anyhow::Result<PathBuf> {
         })
         .unwrap_or_else(|_| path.to_path_buf());
     let backup = wrap::backup_path(&target);
-    std::fs::copy(&target, &backup).with_context(|| format!("could not back up {}", target.display()))?;
+    wrap::make_backup(&target, &backup).with_context(|| format!("could not back up {}", target.display()))?;
     let n = TMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = PathBuf::from(format!("{}.agentleash-tmp-{}-{n}", target.display(), std::process::id()));
-    {
-        use std::io::Write;
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all((serde_json::to_string_pretty(root)? + "\n").as_bytes())?;
-        f.sync_all()?;
-    }
+    wrap::write_private(&tmp, (serde_json::to_string_pretty(root)? + "\n").as_bytes())?;
     if let Ok(meta) = std::fs::metadata(&target) {
         let _ = std::fs::set_permissions(&tmp, meta.permissions());
     }
@@ -337,7 +355,7 @@ pub async fn protect_in(
     }
     let backup = save(&cfg.path, &root)?;
     Ok(format!(
-        "`{server}` is now protected ({probe_note}). Restart {} to apply. Policy: {}. Backup: {}",
+        "`{server}` is now protected ({probe_note}). Restart {} to apply. Policy: {}. Backup: {} (keeps your last 3 backups)",
         display_name(cfg.name),
         w.policy_path.display(),
         backup.display()
@@ -359,7 +377,7 @@ pub fn unprotect_in(cfg: &ClientConfig, scope: Option<&str>, server: &str) -> an
     }
     let backup = save(&cfg.path, &root)?;
     Ok(format!(
-        "`{server}` is no longer protected. Restart {} to apply. Backup: {}",
+        "`{server}` is no longer protected. Restart {} to apply. Backup: {} (keeps your last 3 backups)",
         display_name(cfg.name),
         backup.display()
     ))
@@ -432,5 +450,40 @@ pub fn cli_exe() -> anyhow::Result<PathBuf> {
         Ok(sibling)
     } else {
         bail!("{name} was not found next to the app ({}); reinstall AgentLeash", sibling.display())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn d(args: Value) -> String {
+        describe(&json!({"command": "npx", "args": args}))
+    }
+
+    #[test]
+    fn secret_looking_arguments_are_never_shown() {
+        for bad in [
+            "https://hooks.slack.com/services/T000/B000/XXXXXXXX",
+            "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+            "sk-proj-abcdef1234567890",
+            "AKIAIOSFODNN7EXAMPLE",
+            "eyJhbGciOiJIUzI1NiJ9",
+            "a1b2c3d4e5f6a7b8c9d0e1f2",
+            "xoxb-123-456",
+            "API_KEY=abc",
+            "--token",
+        ] {
+            let out = d(json!(["-y", "@scope/pkg", bad]));
+            assert_eq!(out, "npx pkg", "leaked or hid wrongly for {bad}: {out}");
+        }
+    }
+
+    #[test]
+    fn package_and_script_names_are_shown() {
+        assert_eq!(d(json!(["-y", "@modelcontextprotocol/server-filesystem"])), "npx server-filesystem");
+        assert_eq!(d(json!(["mcp-server.js"])), "npx mcp-server.js");
+        assert_eq!(d(json!(["server-filesystem", "docs"])), "npx server-filesystem docs");
     }
 }

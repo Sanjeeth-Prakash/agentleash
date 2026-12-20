@@ -21,10 +21,13 @@ const RISKY: [&str; 40] = [
     "add", "modify", "reply", "forward", "transfer", "pay", "install", "start", "stop", "patch",
     "put", "insert", "clear", "reset", "merge", "approve", "invite", "share",
 ];
-const SAFE: [&str; 21] = [
-    "get", "list", "read", "search", "find", "fetch", "view", "show", "describe", "query", "lookup",
-    "check", "stat", "info", "count", "browse", "tree", "directory", "status", "whoami", "ping",
+const SAFE: [&str; 17] = [
+    "get", "list", "read", "find", "view", "show", "describe", "lookup", "check", "stat", "info",
+    "count", "tree", "directory", "status", "whoami", "ping",
 ];
+/// Tools that can reach the network or run a query. They can carry data out or pull hostile content
+/// in, so they are never auto-allowed (they get the "approve" class, `Unknown`).
+const NETWORK: [&str; 8] = ["fetch", "browse", "http", "https", "web", "url", "search", "query"];
 
 /// Splits `readFile`, `read_file` and `read-file` into lower-case words.
 fn tokens(name: &str) -> Vec<String> {
@@ -56,6 +59,8 @@ pub fn classify(tool: &str) -> ToolClass {
     let t = tokens(tool);
     if t.iter().any(|w| RISKY.contains(&w.as_str())) {
         ToolClass::Risky
+    } else if t.iter().any(|w| NETWORK.contains(&w.as_str())) {
+        ToolClass::Unknown
     } else if t.iter().any(|w| SAFE.contains(&w.as_str())) {
         ToolClass::Safe
     } else {
@@ -63,7 +68,7 @@ pub fn classify(tool: &str) -> ToolClass {
     }
 }
 
-/// A starter policy: reads are allowed, everything else needs a human, and after suspicious content
+/// A starter policy: read-like tools are allowed (and need approval once suspicious content has been read), everything else needs a human, and after suspicious content
 /// has been read the risky tools are blocked outright.
 /// Whether to write `new_text` to `path`: when the file is missing, or when it is only an untouched
 /// "approve everything" starter (nothing but comments and a `default` line, e.g. from `wrap --no-probe`)
@@ -85,7 +90,8 @@ pub fn starter_policy(server: &str, tools: &[String]) -> String {
     let name: String = server.chars().filter(|c| !c.is_control()).take(80).collect();
     let mut s = format!(
         "# Starter policy for `{name}`, written by `agentleash wrap` from the server's own tool list.\n\
-         # Reads are allowed; anything that changes, sends or runs something waits for your approval.\n\
+         # \"allow\" means the tool looks like a read; it does not mean the data it reads is harmless. Anything that\n\
+         # changes, sends or runs something, or that can reach the network or run a query, waits for your approval.\n\
          # Edit freely. Tools not listed here need approval.\n\
          default = \"approve\"\n"
     );
@@ -97,7 +103,9 @@ pub fn starter_policy(server: &str, tools: &[String]) -> String {
         }
         let key = toml_basic_string(t);
         match classify(t) {
-            ToolClass::Safe => s.push_str(&format!("\n[tool.{key}]\naction = \"allow\"\n")),
+            ToolClass::Safe => s.push_str(&format!(
+                "\n[tool.{key}]\naction = \"allow\"\nwhen_tainted = \"approve\"\n"
+            )),
             ToolClass::Risky | ToolClass::Unknown => s.push_str(&format!(
                 "\n[tool.{key}]\naction = \"approve\"\nwhen_tainted = \"deny\"\n"
             )),
@@ -192,6 +200,58 @@ pub fn used_ports(root: &Value, key: &str) -> Vec<u16> {
         }
     }
     out
+}
+
+/// How many `.agentleash-backup-*` files are kept next to each config.
+pub const BACKUPS_KEPT: usize = 3;
+
+/// Creates (or truncates) `path` and writes `data`. On unix the file is created with mode 0600
+/// before any content is written, so a config with secrets is never briefly world-readable.
+pub fn write_private(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts.open(path)?;
+    f.write_all(data)?;
+    f.sync_all()
+}
+
+/// Copies `src` to the new backup file `dst` (private on unix) and prunes older backups of `src`.
+pub fn make_backup(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    let data = std::fs::read(src)?;
+    write_private(dst, &data)?;
+    prune_backups(src, BACKUPS_KEPT);
+    Ok(())
+}
+
+/// Deletes all but the newest `keep` `<file>.agentleash-backup-*` files next to `path`.
+pub fn prune_backups(path: &std::path::Path, keep: usize) {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) else {
+        return;
+    };
+    let prefix = format!("{name}.agentleash-backup-");
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let mut found: Vec<(std::time::SystemTime, String, PathBuf)> = rd
+        .flatten()
+        .filter_map(|e| {
+            let fname = e.file_name().to_str()?.to_string();
+            if !fname.starts_with(&prefix) || !e.file_type().ok()?.is_file() {
+                return None;
+            }
+            let m = e.metadata().ok()?.modified().ok()?;
+            Some((m, fname, e.path()))
+        })
+        .collect();
+    // Newest first; the file name (which carries the time stamp) breaks ties.
+    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.len().cmp(&a.1.len()).then_with(|| b.1.cmp(&a.1))));
+    for (_, _, p) in found.into_iter().skip(keep) {
+        let _ = std::fs::remove_file(p);
+    }
 }
 
 /// A backup file name next to `path` that does not exist yet, so an earlier backup is never replaced.

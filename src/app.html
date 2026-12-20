@@ -198,7 +198,7 @@ pre { margin: 0 0 18px; padding: 14px 16px; background: rgba(255,255,255,.04); b
       <section class="view" id="view-connect" role="tabpanel" aria-labelledby="tab-connect" hidden>
         <span class="label">Connect</span>
         <h1>Protect your AI apps</h1>
-        <p class="sub">AgentLeash sits between your AI app and its tools. Switch it on for each tool you want watched.</p>
+        <p class="sub">AgentLeash sits between your AI app and its tools. Switch it on for each tool you want watched. Pressing Protect starts that tool's server for up to 30 seconds so AgentLeash can read which tools it offers.</p>
         <div class="banner warn" id="restart-note" role="status" hidden>
           <span id="restart-text"></span>
           <button class="btn small" id="restart-dismiss" type="button">Got it</button>
@@ -496,7 +496,7 @@ window["__AL_TOKEN" + "__"] = "__AL_TOKEN__";
       var b = el("div", "card-body");
       var ol = el("ol", "steps");
       [["Find your AI app", found.length === 0 ? "We didn't find Claude Desktop, Claude Code, Cursor or VS Code on this computer. Install one and open it once, then press Check again." : "Each app below lists the tools (“servers”) it can use."],
-       ["Press Protect next to a tool", "AgentLeash reads what the tool can do and sets sensible rules. This can take up to 30 seconds."],
+       ["Press Protect next to a tool", "AgentLeash starts the tool's server for up to 30 seconds to read what it can do, then sets sensible rules."],
        ["Restart the AI app", "Close it fully and open it again. From then on, risky actions pause here and wait for your OK."]
       ].forEach(function (s) {
         var li = el("li"), d = el("div"); d.appendChild(el("b", null, s[0])); d.appendChild(el("span", null, s[1])); li.appendChild(d); ol.appendChild(li);

@@ -40,10 +40,20 @@ $id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($xml))
 "#;
 
+/// `%SystemRoot%\<rest>` as an absolute path, so a planted `powershell.exe` or `explorer.exe` in the
+/// current folder or earlier on PATH is never run.
+#[cfg(windows)]
+fn system_file(rest: &str) -> std::path::PathBuf {
+    let root = std::env::var_os("SystemRoot")
+        .filter(|r| !r.is_empty())
+        .unwrap_or_else(|| "C:\\Windows".into());
+    std::path::PathBuf::from(root).join(rest)
+}
+
 /// Shows a desktop notification. Fire and forget: failures are ignored and it never blocks.
 pub fn desktop(title: &str, body: &str, url: &str) {
     #[cfg(windows)]
-    let cmd = Command::new("powershell.exe")
+    let cmd = Command::new(system_file(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
         .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", TOAST_PS])
         .env("AL_TITLE", title)
         .env("AL_BODY", body)
@@ -83,7 +93,7 @@ pub fn desktop(title: &str, body: &str, url: &str) {
 /// Opens `url` in the default browser. Only ever called with AgentLeash's own loopback address.
 pub fn open_browser(url: &str) {
     #[cfg(windows)]
-    let cmd = Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn();
+    let cmd = Command::new(system_file("explorer.exe")).arg(url).spawn();
     #[cfg(target_os = "macos")]
     let cmd = Command::new("open").arg(url).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]

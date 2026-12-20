@@ -191,3 +191,14 @@ async fn the_queue_knows_whether_the_page_is_being_watched() {
     http_request(addr, "GET", "/api/pending", None, &[]).await.unwrap();
     assert!(q.page_open_recently(Duration::from_secs(15)));
 }
+
+#[tokio::test]
+async fn a_second_server_cannot_take_the_same_port() {
+    let addr: SocketAddr = "127.0.0.1:7991".parse().unwrap();
+    let q = ApprovalQueue::new(Duration::from_secs(5));
+    let first = tokio::spawn(serve(q.clone(), addr, SECRET));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let second = serve(q, addr, SECRET).await;
+    assert!(second.is_err(), "the port must not be shared");
+    first.abort();
+}

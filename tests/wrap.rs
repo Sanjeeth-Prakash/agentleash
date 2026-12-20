@@ -20,8 +20,12 @@ fn opts() -> WrapOptions {
 
 #[test]
 fn tools_are_classified_by_what_they_do() {
-    for n in ["read_file", "list_directory", "get_file_info", "searchFiles", "fetch", "directory_tree"] {
+    for n in ["read_file", "list_directory", "get_file_info", "directory_tree", "whoami"] {
         assert_eq!(classify(n), ToolClass::Safe, "{n}");
+    }
+    // Network or query tools are never auto-allowed.
+    for n in ["fetch", "browse", "http_get", "web_view", "get_url", "searchFiles", "query_db", "fetch_url"] {
+        assert_eq!(classify(n), ToolClass::Unknown, "{n}");
     }
     for n in [
         "send_email", "delete_file", "write_file", "create_entities", "runCommand", "read_and_delete",
@@ -48,7 +52,13 @@ fn starter_policy_is_valid_and_behaves() {
     assert!(matches!(p.decide(&call("unlisted"), &mut st), Decision::Approve { .. }));
     st.tainted = true;
     assert!(matches!(p.decide(&call("send_email"), &mut st), Decision::Deny { .. }));
-    assert!(matches!(p.decide(&call("read_email"), &mut st), Decision::Allow { .. }));
+    // Allowed reads need approval once suspicious content has been read.
+    assert!(matches!(p.decide(&call("read_email"), &mut st), Decision::Approve { .. }));
+    assert!(toml.contains("when_tainted = \"approve\""));
+    let fetchy = Policy::from_toml(&starter_policy("web", &["fetch".into(), "http_get".into()])).unwrap();
+    let mut st2 = SessionState::new();
+    assert!(matches!(fetchy.decide(&call("fetch"), &mut st2), Decision::Approve { .. }));
+    assert!(matches!(fetchy.decide(&call("http_get"), &mut st2), Decision::Approve { .. }));
     let _ = Action::Allow;
 }
 
@@ -201,4 +211,38 @@ fn hostile_tool_lists_still_give_a_valid_policy() {
     let mut st = SessionState::new();
     assert!(!matches!(p.decide(&call("hack"), &mut st), Decision::Allow { .. }), "server name injected a rule");
     assert!(matches!(p.decide(&call("a"), &mut st), Decision::Approve { .. } | Decision::Allow { .. }));
+}
+
+#[test]
+fn backups_are_pruned_to_the_newest_three_and_written_privately() {
+    use agentleash::wrap::{make_backup, prune_backups};
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = dir.path().join("cfg.json");
+    std::fs::write(&cfg, "{\"secret\":1}").unwrap();
+    let other = dir.path().join("other.json.agentleash-backup-1");
+    std::fs::write(&other, "x").unwrap();
+    for i in 0..6 {
+        let b = dir.path().join(format!("cfg.json.agentleash-backup-{}", 100 + i));
+        make_backup(&cfg, &b).unwrap();
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "{\"secret\":1}");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&b).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let mut left: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("cfg.json.agentleash-backup-"))
+        .collect();
+    left.sort();
+    assert_eq!(
+        left,
+        ["cfg.json.agentleash-backup-103", "cfg.json.agentleash-backup-104", "cfg.json.agentleash-backup-105"]
+    );
+    assert!(other.exists(), "another file's backup must not be touched");
+    assert!(cfg.exists());
+    prune_backups(&cfg, 3);
 }

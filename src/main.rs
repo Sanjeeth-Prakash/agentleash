@@ -213,9 +213,15 @@ async fn wrap_cmd(
             .filter(|c| c.path.exists())
             .collect(),
     };
+    if targets.is_empty() && !wrapping && clients.is_empty() {
+        // Nothing was ever wrapped if no client has a config, so there is nothing to undo.
+        println!("No AI client config found, so there is nothing to restore.");
+        return Ok(());
+    }
     if targets.is_empty() {
         bail!("no AI client config found (looked for Claude Desktop, Claude Code, Cursor, VS Code). Use --config <file> to point at one.");
     }
+    let mut failed = 0usize;
     let exe = std::env::current_exe()?.to_string_lossy().into_owned();
     let data_dir = agentleash::registry::data_dir();
     // Ports already taken by wrapped servers in any known client config, so none is handed out twice.
@@ -305,7 +311,7 @@ async fn wrap_cmd(
             })
             .unwrap_or_else(|_| t.path.clone());
         let backup = agentleash::wrap::backup_path(&target);
-        std::fs::copy(&target, &backup)?;
+        agentleash::wrap::make_backup(&target, &backup)?;
         if wrapping {
             std::fs::create_dir_all(&data_dir)?;
             for w in &policies {
@@ -315,19 +321,23 @@ async fn wrap_cmd(
             }
         }
         let tmp = PathBuf::from(format!("{}.agentleash-tmp", target.display()));
-        std::fs::write(&tmp, serde_json::to_string_pretty(&root)? + "\n")?;
+        agentleash::wrap::write_private(&tmp, (serde_json::to_string_pretty(&root)? + "\n").as_bytes())?;
         if let Ok(meta) = std::fs::metadata(&target) {
             let _ = std::fs::set_permissions(&tmp, meta.permissions());
         }
         if let Err(e) = std::fs::rename(&tmp, &target) {
             let _ = std::fs::remove_file(&tmp);
             println!("  could not replace the file ({e}). Is it read-only? Nothing was changed; the backup is at {}", backup.display());
+            failed += 1;
             continue;
         }
-        println!("  done. Backup: {}", backup.display());
+        println!("  done. Backup: {} (keeps your last 3 backups)", backup.display());
         for w in &policies {
             println!("  `{}`: approvals at http://127.0.0.1:{}/  policy: {}", w.name, w.port, w.policy_path.display());
         }
+    }
+    if failed > 0 {
+        bail!("{failed} config file(s) could not be changed");
     }
     println!("\nRestart the AI client for this to take effect.");
     Ok(())

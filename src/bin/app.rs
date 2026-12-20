@@ -16,7 +16,6 @@ mod app {
     use agentleash::hub::{self, Hub};
     use agentleash::{launch, registry};
     use std::collections::HashSet;
-    use std::hash::{BuildHasher, Hasher};
     use std::io::{Read, Write};
     use std::net::TcpStream;
     use std::sync::Mutex;
@@ -26,7 +25,7 @@ mod app {
     use tao::window::{Icon, WindowBuilder};
     use tray_icon::menu::{Menu, MenuEvent, MenuItem};
     use tray_icon::{TrayIconBuilder, TrayIconEvent};
-    use wry::{NewWindowResponse, WebContext, WebViewBuilder};
+    use wry::{NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
     const ICON_PNG: &[u8] = include_bytes!("../../assets/app-icon.png");
 
@@ -41,24 +40,11 @@ mod app {
         TrayClick,
     }
 
-    /// 32 random bytes as hex. `RandomState` is seeded by the OS RNG; mix several draws with sha2.
+    /// 32 bytes from the OS random generator, as hex.
     fn random_token() -> String {
-        use sha2::{Digest, Sha256};
-        let mut h = Sha256::new();
-        for i in 0..8u64 {
-            let mut s = std::collections::hash_map::RandomState::new().build_hasher();
-            s.write_u64(i);
-            h.update(s.finish().to_le_bytes());
-        }
-        h.update(std::process::id().to_le_bytes());
-        h.update(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-                .to_le_bytes(),
-        );
-        hex::encode(h.finalize())
+        let mut b = [0u8; 32];
+        getrandom::fill(&mut b).expect("the OS random generator is unavailable");
+        hex::encode(b)
     }
 
     /// POST /api/show to a running hub (raw HTTP; tiny and synchronous).
@@ -79,11 +65,8 @@ mod app {
     }
 
     fn open_in_browser(url: &str) {
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", url])
-            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-            .spawn();
+        // Absolute %SystemRoot%\explorer.exe, not `cmd /C start` (no shell, no PATH lookup).
+        agentleash::notify::open_browser(url);
     }
 
     fn load_icon() -> Option<(Vec<u8>, u32, u32)> {
@@ -231,6 +214,11 @@ mod app {
             .with_devtools(false)
             .with_navigation_handler(move |u| u == nav_origin || u.starts_with(&format!("{nav_origin}/")))
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+            // Hardening: the page is our own and needs none of these browser features.
+            .with_default_context_menus(false)
+            .with_browser_accelerator_keys(false)
+            .with_download_started_handler(|_, _| false)
+            .with_drag_drop_handler(|_| true)
             .build(&window);
         let webview = match webview {
             Ok(w) => Some(w),

@@ -81,14 +81,54 @@ enum Line {
     Eof,
     /// The line was not valid UTF-8.
     Invalid,
+    /// The line was longer than the limit; it was skipped (read and thrown away) up to its end.
+    TooLong,
     Text(String),
 }
 
+/// Longest line (one JSON-RPC message) read from either side: 16 MiB. A peer that never sends a
+/// newline must not be able to make us buffer without limit.
+const MAX_LINE: usize = 16 * 1024 * 1024;
+
 /// Reads one line without failing on invalid UTF-8 (a hostile or buggy peer must not end the session).
 async fn read_line<R: AsyncBufRead + Unpin>(r: &mut R) -> std::io::Result<Line> {
-    let mut buf = Vec::new();
-    if r.read_until(b'\n', &mut buf).await? == 0 {
+    read_line_capped(r, MAX_LINE).await
+}
+
+/// Like `read_line`, but a line longer than `max` bytes is discarded as it is read (memory stays
+/// bounded) and reported as `Line::TooLong`.
+async fn read_line_capped<R: AsyncBufRead + Unpin>(r: &mut R, max: usize) -> std::io::Result<Line> {
+    let mut buf: Vec<u8> = Vec::new();
+    let mut too_long = false;
+    let mut any = false;
+    loop {
+        let chunk = r.fill_buf().await?;
+        if chunk.is_empty() {
+            break; // end of input; a last line without a newline still counts
+        }
+        any = true;
+        let (take, done) = match chunk.iter().position(|&b| b == b'\n') {
+            Some(i) => (i + 1, true),
+            None => (chunk.len(), false),
+        };
+        if !too_long {
+            if buf.len() + take > max + 2 {
+                too_long = true;
+                buf = Vec::new();
+            } else {
+                buf.extend_from_slice(&chunk[..take]);
+            }
+        }
+        r.consume(take);
+        if done {
+            break;
+        }
+    }
+    if !any {
         return Ok(Line::Eof);
+    }
+    if too_long {
+        return Ok(Line::TooLong);
     }
     Ok(match String::from_utf8(buf) {
         Ok(s) => Line::Text(s.trim_end_matches(['\r', '\n']).to_string()),
@@ -221,6 +261,10 @@ where
                         tracing::warn!("dropping non-UTF-8 line from the tool server");
                         continue;
                     }
+                    Ok(Line::TooLong) => {
+                        tracing::warn!("dropping a line over {MAX_LINE} bytes from the tool server");
+                        continue;
+                    }
                     Ok(Line::Eof) | Err(_) => break,
                 };
                 if text.is_empty() {
@@ -275,6 +319,16 @@ where
                             &Value::Null,
                             -32700,
                             "parse error: not valid UTF-8",
+                        ));
+                        continue;
+                    }
+                    Line::TooLong => {
+                        // Its id cannot be known without parsing it, so nothing is forwarded.
+                        tracing::warn!("dropping a line over {MAX_LINE} bytes from the client");
+                        let _ = ctx.tx.send(mcp::error_with_code(
+                            &Value::Null,
+                            -32600,
+                            "invalid request: message too large",
                         ));
                         continue;
                     }
@@ -635,4 +689,52 @@ pub fn resolve_with_extensions(program: &str, path_var: &str) -> Option<std::pat
     std::env::split_paths(path_var)
         .filter(|d| d.is_absolute())
         .find_map(|d| try_dir(&d))
+}
+
+#[cfg(test)]
+mod line_tests {
+    use super::*;
+
+    fn text(l: Line) -> String {
+        match l {
+            Line::Text(t) => t,
+            Line::Eof => "<eof>".into(),
+            Line::Invalid => "<invalid>".into(),
+            Line::TooLong => "<toolong>".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn oversized_line_is_dropped_and_next_line_is_intact() {
+        let mut data = vec![b'x'; 5000];
+        data.extend_from_slice(b"\n{\"ok\":1}\n");
+        let mut r = BufReader::with_capacity(64, &data[..]);
+        assert_eq!(text(read_line_capped(&mut r, 1000).await.unwrap()), "<toolong>");
+        assert_eq!(text(read_line_capped(&mut r, 1000).await.unwrap()), "{\"ok\":1}");
+        assert_eq!(text(read_line_capped(&mut r, 1000).await.unwrap()), "<eof>");
+    }
+
+    #[tokio::test]
+    async fn oversized_unterminated_line_ends_cleanly() {
+        let data = vec![b'y'; 10_000];
+        let mut r = BufReader::with_capacity(128, &data[..]);
+        assert_eq!(text(read_line_capped(&mut r, 1000).await.unwrap()), "<toolong>");
+        assert_eq!(text(read_line_capped(&mut r, 1000).await.unwrap()), "<eof>");
+    }
+
+    #[tokio::test]
+    async fn large_legitimate_line_below_the_cap_is_kept() {
+        let big = format!("{{\"a\":\"{}\"}}", "z".repeat(1_000_000));
+        let data = format!("{big}\r\nnext\n");
+        let mut r = BufReader::new(data.as_bytes());
+        assert_eq!(text(read_line(&mut r).await.unwrap()), big);
+        assert_eq!(text(read_line(&mut r).await.unwrap()), "next");
+    }
+
+    #[tokio::test]
+    async fn invalid_utf8_still_reported() {
+        let mut r = BufReader::new(&b"\xff\xfe\nok\n"[..]);
+        assert_eq!(text(read_line(&mut r).await.unwrap()), "<invalid>");
+        assert_eq!(text(read_line(&mut r).await.unwrap()), "ok");
+    }
 }
